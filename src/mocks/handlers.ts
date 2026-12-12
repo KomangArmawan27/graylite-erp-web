@@ -261,4 +261,56 @@ export const handlers = [
   http.get('/v1/pickers/:hdrId/rows', async () => {
     return HttpResponse.json(mockPickerRows)
   }),
+
+  http.get('/v1/menu/tree', async () => {
+    return HttpResponse.json({
+      source: 'control.objects',
+      count: 3,
+      items: [
+        {
+          id: 1,
+          type: 'folder',
+          caption: 'Sales',
+          title: null,
+          iconKey: 'sales5',
+          shortcut: null,
+          children: [
+            {
+              id: 6,
+              type: 'screen',
+              caption: 'Sales Order',
+              title: 'Sales Orders Management',
+              iconKey: 'sales',
+              shortcut: 'SO',
+              command: 'Browser.Sales.Order',
+              hdrId: 128,
+              screenType: 'browser',
+              detailHdrId: 129,
+              supported: true,
+              reason: null,
+            },
+            {
+              id: 7,
+              type: 'separator',
+              caption: '',
+            },
+            {
+              id: 8,
+              type: 'screen',
+              caption: 'Unsupported Report',
+              title: null,
+              iconKey: 'report',
+              shortcut: null,
+              command: 'Report.Sales',
+              hdrId: 999,
+              screenType: 'report',
+              detailHdrId: null,
+              supported: false,
+              reason: 'unsupported_type',
+            },
+          ],
+        },
+      ],
+    })
+  }),
 ]
