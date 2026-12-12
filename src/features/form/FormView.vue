@@ -195,14 +195,13 @@ async function handleSave() {
             <div v-if="!field.hidden && (field.name || field.widget === 'grid')" :class="{ 'sm:col-span-2': field.widget === 'textarea' || field.widget === 'grid' }">
               <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">{{ field.caption }}</label>
 
-               <!-- Picker Field -->
+                <!-- Picker Field -->
                 <div v-if="field.widget === 'picker'" class="flex gap-2">
                   <input
                     v-model="header[field.name]"
-                    @input="handleInput"
                     type="text"
-                    :readonly="Boolean(field.readonly)"
-                    class="flex-1 px-3.5 py-2.5 bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg text-sm text-gray-900 dark:text-gray-100 min-h-[44px]"
+                    readonly
+                    class="flex-1 px-3.5 py-2.5 bg-gray-100 dark:bg-gray-800/50 border border-gray-300 dark:border-gray-700 rounded-lg text-sm text-gray-900 dark:text-gray-100 min-h-[44px] cursor-not-allowed"
                   />
                   <Button @click="openPicker(field)" variant="secondary">Pick</Button>
                 </div>

@@ -24,11 +24,11 @@ export const TabSchema = z.object({
 
 export const VariableSchema = z.object({
   name: z.string(),
-  kind: z.string().optional(),
-  gridHdrId: z.number().optional(),
-  aggregate: z.string().optional(),
-  column: z.string().optional(),
-  from: z.string().optional(),
+  kind: z.string().nullable().optional(),
+  gridHdrId: z.number().nullable().optional(),
+  aggregate: z.string().nullable().optional(),
+  column: z.string().nullable().optional(),
+  from: z.string().nullable().optional(),
 }).passthrough()
 
 export const FormMetaSchema = z.object({
@@ -37,9 +37,9 @@ export const FormMetaSchema = z.object({
   schemaVersion: z.string(),
   idField: z.string(),
   titleFields: z.array(z.string()).optional(),
-  docHeader: z.boolean().or(z.string()).or(z.literal('')).optional(),
-  canSave: z.boolean().or(z.string()).or(z.literal('')).optional(),
-  journalView: z.boolean().or(z.string()).or(z.literal('')).optional(),
+  docHeader: z.boolean().or(z.string()).or(z.literal('')).nullable().optional(),
+  canSave: z.boolean().or(z.string()).or(z.literal('')).nullable().optional(),
+  journalView: z.boolean().or(z.string()).or(z.literal('')).nullable().optional(),
   tabs: z.array(TabSchema),
   variables: z.array(VariableSchema).optional(),
   grids: z.record(z.string(), GridMetaSchema).optional(),

@@ -3,10 +3,10 @@ import { ColumnSchema } from './browser'
 
 export const GridVariableSchema = z.object({
   name: z.string(),
-  kind: z.string().optional(),
-  aggregate: z.string().optional(),
-  column: z.string().optional(),
-  from: z.string().optional(),
+  kind: z.string().nullable().optional(),
+  aggregate: z.string().nullable().optional(),
+  column: z.string().nullable().optional(),
+  from: z.string().nullable().optional(),
 }).passthrough()
 
 export const GridMetaSchema = z.object({

@@ -15,7 +15,7 @@ import { Plus, Search, ChevronRight, ChevronDown, Filter } from '@lucide/vue'
 
 const route = useRoute()
 const router = useRouter()
-const hdrId = Number(route.params.hdrId)
+const hdrId = computed(() => Number(route.params.hdrId))
 
 const loadingMeta = ref(true)
 const loadingRows = ref(true)
@@ -29,17 +29,18 @@ const filterValues = ref<Record<string, string>>({})
 const searchQuery = ref('')
 const expandedRows = ref<Record<string, boolean>>({})
 
-onMounted(async () => {
+async function loadBrowser() {
+  loadingMeta.value = true
+  loadingRows.value = true
+  error.value = null
   try {
-    meta.value = adaptBrowserMeta(await getBrowserMeta(hdrId))
-    // Initialize filter defaults
+    meta.value = adaptBrowserMeta(await getBrowserMeta(hdrId.value))
     const defaults: Record<string, string> = {}
     meta.value.filters?.forEach((f) => {
       if (f.default) defaults[f.name] = f.default
     })
     filterValues.value = defaults
 
-    // Check required filters
     const missingRequired = meta.value.filters?.some((f) => f.required && !defaults[f.name]) ?? false
     if (!missingRequired) {
       await fetchRows()
@@ -51,7 +52,11 @@ onMounted(async () => {
   } finally {
     loadingMeta.value = false
   }
-})
+}
+
+watch(hdrId, () => {
+  loadBrowser()
+}, { immediate: true })
 
 async function fetchRows(reset = true) {
   if (!meta.value) return
@@ -66,7 +71,7 @@ async function fetchRows(reset = true) {
       params.cursor = nextCursor.value
     }
 
-    const res = await getBrowserRows(hdrId, params)
+    const res = await getBrowserRows(hdrId.value, params)
     const adapted = adaptRows(res.items, meta.value.rowKey)
     if (reset) {
       rows.value = adapted
