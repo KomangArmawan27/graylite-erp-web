@@ -13,7 +13,7 @@ export async function getBrowserRows(
     cursor?: string | null
     q?: string
     sort?: string
-    [key: string]: any
+    [key: string]: unknown
   }
 ): Promise<BrowserRows> {
   const res = await apiClient.get(`/browsers/${hdrId}/rows`, { params })

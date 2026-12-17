@@ -1,30 +1,75 @@
 import axios, { type AxiosRequestConfig, type AxiosError } from 'axios'
 import { tokenStore } from './tokenStore'
 import { ApiError } from './errors'
+import { RefreshResponseSchema } from './schemas/auth'
 import type { ErrorEnvelope } from './schemas/errors'
+
+interface InternalAxiosConfig extends AxiosRequestConfig {
+  _retry?: boolean
+  _skipAuthRefresh?: boolean
+}
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE ?? '/v1',
   timeout: 30000,
 })
 
-let isRefreshing = false
-let refreshSubscribers: Array<(token: string) => void> = []
+let refreshPromise: Promise<string> | null = null
+let unauthorizedHandler: (() => void) | null = null
 
-function subscribeTokenRefresh(cb: (token: string) => void) {
-  refreshSubscribers.push(cb)
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler
 }
 
-function onRefreshed(token: string) {
-  refreshSubscribers.forEach((cb) => cb(token))
-  refreshSubscribers = []
+function handleUnauthorized() {
+  tokenStore.clear()
+  if (unauthorizedHandler) {
+    unauthorizedHandler()
+  }
+}
+
+export async function refreshAccessToken(): Promise<string> {
+  if (refreshPromise) {
+    return refreshPromise
+  }
+
+  const refreshToken = tokenStore.getRefreshToken()
+  if (!refreshToken) {
+    throw new ApiError(401, 'unauthorized', 'Session expired')
+  }
+
+  refreshPromise = (async () => {
+    try {
+      const config: InternalAxiosConfig = { _skipAuthRefresh: true }
+      const response = await apiClient.post('/auth/refresh', { refreshToken }, config)
+      const parsed = RefreshResponseSchema.parse(response.data)
+
+      tokenStore.setAccessToken(parsed.accessToken)
+      if (parsed.refreshToken) {
+        tokenStore.setRefreshToken(parsed.refreshToken)
+      }
+      return parsed.accessToken
+    } catch (err) {
+      if (err instanceof ApiError) {
+        throw err
+      }
+      throw new ApiError(401, 'unauthorized', 'Session expired')
+    } finally {
+      refreshPromise = null
+    }
+  })()
+
+  return refreshPromise
 }
 
 apiClient.interceptors.request.use(
   (config) => {
-    const token = tokenStore.getAccessToken()
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`
+    const internalConfig = config as InternalAxiosConfig
+    if (!internalConfig._skipAuthRefresh) {
+      const token = tokenStore.getAccessToken()
+      if (token) {
+        config.headers.Authorization = `Bearer ${token}`
+      }
     }
     return config
   },
@@ -34,66 +79,51 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
-    const originalRequest = error.config as AxiosRequestConfig & { _retry?: boolean }
+    const originalRequest = (error.config ?? {}) as InternalAxiosConfig
 
     if (!error.response) {
-      throw new ApiError(0, error.code === 'ECONNABORTED' ? 'timeout' : 'network_error', error.message)
+      throw new ApiError(
+        0,
+        error.code === 'ECONNABORTED' ? 'timeout' : 'network_error',
+        error.message || 'Network error'
+      )
     }
 
     const status = error.response.status
-    const requestId = error.response.headers['x-request-id'] as string | undefined
-    const data = error.response.data as ErrorEnvelope | any
+    const headerRequestId = error.response.headers?.['x-request-id'] as string | undefined
+    const data = error.response.data as Partial<ErrorEnvelope> | undefined
 
-    const errorCode = data?.error?.code ?? (status === 401 ? 'unauthorized' : status === 403 ? 'forbidden' : status === 404 ? 'not_found' : 'internal_error')
+    const requestId = data?.error?.requestId ?? headerRequestId
+    const errorCode =
+      data?.error?.code ??
+      (status === 401
+        ? 'unauthorized'
+        : status === 403
+          ? 'forbidden'
+          : status === 404
+            ? 'not_found'
+            : 'internal_error')
     const errorMessage = data?.error?.message ?? error.message
     const errorDetails = data?.error?.details ?? []
 
-    if (status === 401 && !originalRequest._retry) {
+    if (status === 401 && !originalRequest._retry && !originalRequest._skipAuthRefresh) {
       const refreshToken = tokenStore.getRefreshToken()
       if (!refreshToken) {
-        tokenStore.clear()
-        window.location.href = '/login'
+        handleUnauthorized()
         return Promise.reject(new ApiError(status, errorCode, errorMessage, requestId, errorDetails))
       }
 
-      if (isRefreshing) {
-        return new Promise((resolve) => {
-          subscribeTokenRefresh((token: string) => {
-            if (originalRequest.headers) {
-              originalRequest.headers.Authorization = `Bearer ${token}`
-            }
-            resolve(apiClient(originalRequest))
-          })
-        })
-      }
-
       originalRequest._retry = true
-      isRefreshing = true
-
       try {
-        const response = await axios.post(`${import.meta.env.VITE_API_BASE ?? '/v1'}/auth/refresh`, {
-          refreshToken,
-        })
-        const newAccessToken = response.data.accessToken
-        const newRefreshToken = response.data.refreshToken
-
-        tokenStore.setAccessToken(newAccessToken)
-        if (newRefreshToken) {
-          tokenStore.setRefreshToken(newRefreshToken)
-        }
-
-        isRefreshing = false
-        onRefreshed(newAccessToken)
-
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`
+        const newAccessToken = await refreshAccessToken()
+        originalRequest.headers = {
+          ...originalRequest.headers,
+          Authorization: `Bearer ${newAccessToken}`,
         }
         return apiClient(originalRequest)
-      } catch (refreshError) {
-        isRefreshing = false
-        tokenStore.clear()
-        window.location.href = '/login'
-        return Promise.reject(new ApiError(401, 'unauthorized', 'Session expired'))
+      } catch {
+        handleUnauthorized()
+        return Promise.reject(new ApiError(401, 'unauthorized', 'Session expired', requestId))
       }
     }
 

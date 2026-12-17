@@ -1,55 +1,163 @@
 import jsep from 'jsep'
 import Decimal from 'decimal.js'
-import { addDays, startOfMonth, endOfMonth, getYear, getMonth, parseISO } from 'date-fns'
+import {
+  addDays,
+  startOfMonth,
+  endOfMonth,
+  getYear,
+  getMonth,
+  parse,
+  parseISO,
+  format,
+  isValid,
+} from 'date-fns'
 
-export function evaluateExpression(expr: string, context: Record<string, any>): Decimal | string | boolean | null {
-  if (!expr) return null
+export type ExprValue = Decimal | string | boolean | null
 
+export type FormulaResult =
+  | { ok: true; value: ExprValue }
+  | { ok: false; unsupported: true; fn: string }
+  | { ok: false; unsupported: false }
+
+const ALLOWED_MATH_METHODS = new Set(['round', 'floor', 'ceil', 'max', 'min', 'abs'])
+const UNSAFE_PATTERN = /\b(constructor|__proto__|prototype|process|eval|Function|window|globalThis)\b/i
+
+class UnsupportedFunctionError extends Error {
+  fn: string
+  constructor(fn: string) {
+    super(`Unsupported function: ${fn}`)
+    this.fn = fn
+  }
+}
+
+function parseLocalDate(input: unknown): Date | null {
+  if (input instanceof Date) {
+    return isValid(input) ? input : null
+  }
+  if (typeof input !== 'string' || !input.trim()) return null
+  const trimmed = input.trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const d = parse(trimmed, 'yyyy-MM-dd', new Date())
+    return isValid(d) ? d : null
+  }
+  const d = parseISO(trimmed)
+  return isValid(d) ? d : null
+}
+
+function toDecimalValue(val: unknown): Decimal | null {
+  if (val instanceof Decimal) {
+    return val.isNaN() || !val.isFinite() ? null : val
+  }
+  if (val === null || val === undefined || val === '' || typeof val === 'boolean') {
+    return null
+  }
   try {
-    // Security check against hostile injection
-    if (/constructor|__proto__|process|eval|Function/i.test(expr)) {
-      console.warn('Blocked potentially unsafe expression:', expr)
-      return null
-    }
-
-    const ast = jsep(expr)
-    return evalNode(ast, context)
-  } catch (err) {
-    console.warn('Error evaluating expression:', expr, err)
+    const dec = new Decimal(String(val))
+    return dec.isNaN() || !dec.isFinite() ? null : dec
+  } catch {
     return null
   }
 }
 
-function evalNode(node: any, ctx: Record<string, any>): any {
+export function evaluateFormula(expr: string, context: Record<string, unknown>): FormulaResult {
+  if (!expr || !expr.trim()) return { ok: true, value: null }
+
+  if (UNSAFE_PATTERN.test(expr)) {
+    if (import.meta.env.DEV) {
+      console.warn('Blocked potentially unsafe expression:', expr)
+    }
+    return { ok: false, unsupported: false }
+  }
+
+  try {
+    const ast = jsep(expr)
+    const value = evalNode(ast, context)
+    return { ok: true, value }
+  } catch (err) {
+    if (err instanceof UnsupportedFunctionError) {
+      if (import.meta.env.DEV) {
+        console.warn(`Unsupported formula function "${err.fn}" in expression:`, expr)
+      }
+      return { ok: false, unsupported: true, fn: err.fn }
+    }
+    if (import.meta.env.DEV) {
+      console.warn('Error evaluating expression:', expr, err)
+    }
+    return { ok: false, unsupported: false }
+  }
+}
+
+export function evaluateExpression(expr: string, context: Record<string, unknown>): ExprValue {
+  const result = evaluateFormula(expr, context)
+  return result.ok ? result.value : null
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function evalNode(node: any, ctx: Record<string, unknown>): ExprValue {
   if (!node) return null
 
   switch (node.type) {
-    case 'Literal':
-      return typeof node.value === 'number' ? new Decimal(node.value) : node.value
+    case 'Literal': {
+      if (typeof node.value === 'number') return new Decimal(node.value)
+      if (typeof node.value === 'string' || typeof node.value === 'boolean') return node.value
+      return null
+    }
 
     case 'Identifier': {
-      const name = node.name.toLowerCase()
+      const name = String(node.name).toLowerCase()
       for (const [k, v] of Object.entries(ctx)) {
         if (k.toLowerCase() === name) {
-          if (v instanceof Decimal) return v
-          if (typeof v === 'number' || typeof v === 'string') {
-            const dec = new Decimal(v === '' || v === null ? 0 : v)
-            return dec.isNaN() ? v : dec
+          if (v === null || v === undefined || v === '') return null
+          if (v instanceof Decimal) return v.isNaN() ? null : v
+          if (typeof v === 'boolean') return v
+          if (typeof v === 'number') {
+            return Number.isFinite(v) ? new Decimal(v) : null
           }
-          return v
+          if (typeof v === 'string') {
+            const dec = toDecimalValue(v)
+            return dec ?? v
+          }
+          return null
         }
       }
-      return new Decimal(0)
+      return null
+    }
+
+    case 'LogicalExpression': {
+      const left = evalNode(node.left, ctx)
+      if (node.operator === '&&') {
+        return left ? evalNode(node.right, ctx) : false
+      }
+      if (node.operator === '||') {
+        return left ? left : evalNode(node.right, ctx)
+      }
+      return null
     }
 
     case 'BinaryExpression': {
+      if (node.operator === '&&') {
+        const left = evalNode(node.left, ctx)
+        return left ? evalNode(node.right, ctx) : false
+      }
+      if (node.operator === '||') {
+        const left = evalNode(node.left, ctx)
+        return left ? left : evalNode(node.right, ctx)
+      }
+
       const left = evalNode(node.left, ctx)
       const right = evalNode(node.right, ctx)
 
-      const leftDec = left instanceof Decimal ? left : new Decimal(left ?? 0)
-      const rightDec = right instanceof Decimal ? right : new Decimal(right ?? 0)
+      if (left === null || right === null) return null
 
-      if (leftDec.isNaN() || rightDec.isNaN()) return null
+      // String equality support
+      if ((node.operator === '==' || node.operator === '!=') && (typeof left === 'string' || typeof right === 'string')) {
+        const eq = String(left) === String(right)
+        return node.operator === '==' ? eq : !eq
+      }
+
+      const leftDec = toDecimalValue(left)
+      const rightDec = toDecimalValue(right)
+      if (!leftDec || !rightDec) return null
 
       switch (node.operator) {
         case '+':
@@ -62,6 +170,7 @@ function evalNode(node: any, ctx: Record<string, any>): any {
           if (rightDec.isZero()) return null
           return leftDec.dividedBy(rightDec)
         case '%':
+          if (rightDec.isZero()) return null
           return leftDec.modulo(rightDec)
         case '==':
           return leftDec.eq(rightDec)
@@ -82,59 +191,116 @@ function evalNode(node: any, ctx: Record<string, any>): any {
 
     case 'UnaryExpression': {
       const arg = evalNode(node.argument, ctx)
-      const dec = arg instanceof Decimal ? arg : new Decimal(arg ?? 0)
-      if (node.operator === '-') return dec.negated()
       if (node.operator === '!') return !arg
+      if (node.operator === '-') {
+        const dec = toDecimalValue(arg)
+        return dec ? dec.negated() : null
+      }
+      if (node.operator === '+') {
+        return toDecimalValue(arg)
+      }
       return null
     }
 
     case 'ConditionalExpression': {
       const test = evalNode(node.test, ctx)
-      return test ? evalNode(node.consequent, ctx) : evalNode(node.alternate, ctx)
+      const isTruthy = test instanceof Decimal ? !test.isZero() : Boolean(test)
+      return isTruthy ? evalNode(node.consequent, ctx) : evalNode(node.alternate, ctx)
     }
 
     case 'CallExpression': {
-      const calleeName = node.callee.type === 'Identifier' ? node.callee.name.toUpperCase() : ''
-      const args = node.args.map((arg: any) => evalNode(arg, ctx))
+      const args: ExprValue[] = (node.arguments ?? node.args ?? []).map((arg: unknown) => evalNode(arg, ctx))
 
-      if (calleeName === 'TODAY') {
-        return new Date().toISOString().split('T')[0]
-      }
-      if (calleeName === 'NOW') {
-        return new Date().toISOString()
-      }
-      if (calleeName === 'DATEADD') {
-        const days = Number(args[0])
-        const dateStr = String(args[1])
-        const parsed = parseISO(dateStr)
-        return addDays(parsed, days).toISOString().split('T')[0]
-      }
-      if (calleeName === 'FDOM') {
-        const parsed = parseISO(String(args[0]))
-        return startOfMonth(parsed).toISOString().split('T')[0]
-      }
-      if (calleeName === 'EDOM') {
-        const parsed = parseISO(String(args[0]))
-        return endOfMonth(parsed).toISOString().split('T')[0]
-      }
-      if (calleeName === 'ISNA') {
-        const val = args[0]
-        const fallback = args[1]
-        if (val === null || val === undefined || val === '' || (val instanceof Decimal && val.isNaN())) {
-          return fallback
+      if (node.callee.type === 'MemberExpression') {
+        if (
+          node.callee.object?.type === 'Identifier' &&
+          node.callee.object.name === 'Math' &&
+          node.callee.property?.type === 'Identifier' &&
+          ALLOWED_MATH_METHODS.has(node.callee.property.name)
+        ) {
+          const method = node.callee.property.name as string
+          const decArgs = args.map((a) => toDecimalValue(a))
+          if (decArgs.length === 0 || decArgs.some((d) => d === null)) return null
+          const validArgs = decArgs as Decimal[]
+          switch (method) {
+            case 'round':
+              return validArgs[0]!.toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+            case 'floor':
+              return validArgs[0]!.floor()
+            case 'ceil':
+              return validArgs[0]!.ceil()
+            case 'abs':
+              return validArgs[0]!.abs()
+            case 'max':
+              return Decimal.max(...validArgs)
+            case 'min':
+              return Decimal.min(...validArgs)
+          }
         }
-        return val
+        throw new UnsupportedFunctionError('member_call')
       }
 
-      if (node.callee.type === 'MemberExpression' && node.callee.object.name === 'Math') {
-        const method = node.callee.property.name
-        const numArgs = args.map((a: any) => (a instanceof Decimal ? a.toNumber() : Number(a)))
-        if (typeof (Math as any)[method] === 'function') {
-          return new Decimal((Math as any)[method](...numArgs))
+      if (node.callee.type !== 'Identifier') {
+        throw new UnsupportedFunctionError('unknown')
+      }
+
+      const calleeName = String(node.callee.name).toUpperCase()
+
+      switch (calleeName) {
+        case 'TODAY':
+          return format(new Date(), 'yyyy-MM-dd')
+
+        case 'NOW':
+          return format(new Date(), "yyyy-MM-dd'T'HH:mm:ss")
+
+        case 'DATEADD': {
+          const daysDec = toDecimalValue(args[0])
+          const baseDate = parseLocalDate(args[1])
+          if (!daysDec || !baseDate) return null
+          return format(addDays(baseDate, daysDec.toNumber()), 'yyyy-MM-dd')
         }
-      }
 
-      return null
+        case 'FDOM': {
+          const baseDate = parseLocalDate(args[0])
+          if (!baseDate) return null
+          return format(startOfMonth(baseDate), 'yyyy-MM-dd')
+        }
+
+        case 'EDOM': {
+          const baseDate = parseLocalDate(args[0])
+          if (!baseDate) return null
+          return format(endOfMonth(baseDate), 'yyyy-MM-dd')
+        }
+
+        case 'YEAR': {
+          const baseDate = parseLocalDate(args[0])
+          if (!baseDate) return null
+          return new Decimal(getYear(baseDate))
+        }
+
+        case 'MONTH': {
+          const baseDate = parseLocalDate(args[0])
+          if (!baseDate) return null
+          return new Decimal(getMonth(baseDate) + 1)
+        }
+
+        case 'ISNA': {
+          const val = args[0] ?? null
+          const fallback = args[1] ?? null
+          if (
+            val === null ||
+            val === undefined ||
+            val === '' ||
+            (val instanceof Decimal && (val.isNaN() || !val.isFinite()))
+          ) {
+            return fallback
+          }
+          return val
+        }
+
+        default:
+          throw new UnsupportedFunctionError(calleeName)
+      }
     }
 
     default:

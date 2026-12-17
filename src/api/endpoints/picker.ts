@@ -1,5 +1,5 @@
 import { apiClient } from '../client'
-import { PickerMetaSchema, PickerRowsSchema, type PickerMeta, type PickerRows } from '../schemas/picker'
+import { PickerMetaSchema, PickerRowsSchema, type PickerMeta } from '../schemas/picker'
 
 export async function getPickerMeta(hdrId: number): Promise<PickerMeta> {
   const res = await apiClient.get(`/meta/picker/${hdrId}`)
@@ -7,7 +7,7 @@ export async function getPickerMeta(hdrId: number): Promise<PickerMeta> {
 }
 
 export interface NormalizedPickerRows {
-  items: Array<Record<string, any>>
+  items: Array<Record<string, unknown>>
   pageSize: number
   hasMore: boolean
   nextCursor: string | null

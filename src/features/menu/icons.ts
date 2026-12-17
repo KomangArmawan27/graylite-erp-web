@@ -13,34 +13,34 @@ import {
   type LucideIcon,
 } from '@lucide/vue'
 
+const ICON_PREFIX_MAP: Array<[string, LucideIcon]> = [
+  ['sales', ShoppingCart],
+  ['accounting', Calculator],
+  ['purchasing', ShoppingBag],
+  ['inventory', Boxes],
+  ['people', Users],
+  ['schedule', CalendarDays],
+  ['bill', Receipt],
+  ['report', BarChart3],
+  ['implementator', Wrench],
+]
+
 export function getIconForKey(iconKey: string | null, type: 'folder' | 'screen'): LucideIcon {
-  if (!iconKey) {
+  if (!iconKey || typeof iconKey !== 'string') {
     return type === 'folder' ? Folder : FileText
   }
 
-  // Remove trailing digits and lowercase
-  const cleanKey = iconKey.replace(/\d+$/, '').toLowerCase()
-
-  switch (cleanKey) {
-    case 'sales':
-      return ShoppingCart
-    case 'accounting':
-      return Calculator
-    case 'purchasing':
-      return ShoppingBag
-    case 'inventory':
-      return Boxes
-    case 'people':
-      return Users
-    case 'schedule':
-      return CalendarDays
-    case 'bill':
-      return Receipt
-    case 'report':
-      return BarChart3
-    case 'implementator':
-      return Wrench
-    default:
-      return type === 'folder' ? Folder : FileText
+  // Strip trailing digits and lowercase; never treat iconKey as a URL or file path
+  const cleanKey = iconKey.trim().replace(/\d+$/, '').toLowerCase()
+  if (!cleanKey || cleanKey.includes('/') || cleanKey.includes('\\') || cleanKey.includes('.')) {
+    return type === 'folder' ? Folder : FileText
   }
+
+  for (const [prefix, icon] of ICON_PREFIX_MAP) {
+    if (cleanKey === prefix || cleanKey.startsWith(prefix)) {
+      return icon
+    }
+  }
+
+  return type === 'folder' ? Folder : FileText
 }

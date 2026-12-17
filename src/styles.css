@@ -6,4 +6,14 @@
   --color-brand-50: #e6f3f7;
 }
 
-:root { color-scheme: light dark; }
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+:root {
+  color-scheme: light dark;
+}

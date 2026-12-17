@@ -1,16 +1,40 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { VueQueryPlugin, QueryClient } from '@tanstack/vue-query'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import './styles.css'
 
 import App from './App.vue'
 import router from './router'
+import { queryClient } from './api/queryClient'
+import { setUnauthorizedHandler } from './api/client'
+import { useAuthStore } from './stores/auth'
 
-const app = createApp(App)
-const queryClient = new QueryClient()
+async function bootstrap() {
+  if (typeof window !== 'undefined' && import.meta.env.VITE_USE_MOCKS === 'true') {
+    try {
+      const { worker } = await import('./mocks/browser')
+      await worker.start({ onUnhandledRequest: 'bypass' })
+    } catch (e) {
+      console.error('Failed to start MSW worker', e)
+    }
+  }
 
-app.use(createPinia())
-app.use(VueQueryPlugin, { queryClient })
-app.use(router)
+  const app = createApp(App)
+  const pinia = createPinia()
 
-app.mount('#app')
+  app.use(pinia)
+  app.use(VueQueryPlugin, { queryClient })
+  app.use(router)
+
+  const authStore = useAuthStore(pinia)
+  setUnauthorizedHandler(() => {
+    authStore.clearLocalSession()
+    if (router.currentRoute.value.path !== '/login') {
+      void router.push('/login')
+    }
+  })
+
+  app.mount('#app')
+}
+
+void bootstrap()

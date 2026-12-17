@@ -18,8 +18,9 @@ async function handleLogin() {
   try {
     await authStore.login({ login: username.value, password: password.value })
     router.push('/')
-  } catch (err: any) {
-    errorMessage.value = err.message || 'Login failed. Please check your credentials.'
+  } catch (err: unknown) {
+    errorMessage.value =
+      err instanceof Error && err.message ? err.message : 'Login failed. Please check your credentials.'
   } finally {
     loading.value = false
   }

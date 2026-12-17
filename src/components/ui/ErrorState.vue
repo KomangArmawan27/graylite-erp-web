@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { AlertCircle, Copy, Check } from '@lucide/vue'
-import type { ApiError } from '../../api/errors'
+import { ApiError } from '../../api/errors'
 import Button from './Button.vue'
 
 const props = defineProps<{
@@ -11,12 +11,22 @@ const props = defineProps<{
 
 const copied = ref(false)
 
-const errorMessage = typeof props.error === 'string' ? props.error : (props.error as any).message || 'An error occurred'
-const requestId = typeof props.error === 'object' && props.error !== null ? (props.error as any).requestId : undefined
+const errorMessage = computed(() => {
+  if (typeof props.error === 'string') return props.error
+  if (props.error instanceof ApiError) return props.error.userMessage
+  return props.error?.message || 'An error occurred'
+})
+
+const requestId = computed(() => {
+  if (typeof props.error === 'object' && props.error !== null && 'requestId' in props.error) {
+    return (props.error as ApiError).requestId
+  }
+  return undefined
+})
 
 function copyRequestId() {
-  if (requestId) {
-    navigator.clipboard.writeText(requestId)
+  if (requestId.value) {
+    void navigator.clipboard.writeText(requestId.value)
     copied.value = true
     setTimeout(() => {
       copied.value = false

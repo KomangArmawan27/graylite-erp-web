@@ -1,10 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { tokenStore } from '../api/tokenStore'
-import AppShell from '../layouts/AppShell.vue'
-import LoginView from '../features/auth/LoginView.vue'
-import MenuView from '../features/menu/MenuView.vue'
-import BrowserView from '../features/browser/BrowserView.vue'
-import FormView from '../features/form/FormView.vue'
+import { useAuthStore } from '../stores/auth'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -12,36 +7,36 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: () => import('../features/auth/LoginView.vue'),
       meta: { title: 'Login' },
     },
     {
       path: '/',
-      component: AppShell,
+      component: () => import('../layouts/AppShell.vue'),
       meta: { requiresAuth: true },
       children: [
         {
           path: '',
           name: 'menu',
-          component: MenuView,
+          component: () => import('../features/menu/MenuView.vue'),
           meta: { title: 'Menu' },
         },
         {
           path: 'b/:hdrId',
           name: 'browser',
-          component: BrowserView,
+          component: () => import('../features/browser/BrowserView.vue'),
           meta: { title: 'Browser' },
         },
         {
           path: 'f/:hdrId/new',
           name: 'form-new',
-          component: FormView,
+          component: () => import('../features/form/FormView.vue'),
           meta: { title: 'New Record' },
         },
         {
           path: 'f/:hdrId/:recordId',
           name: 'form-record',
-          component: FormView,
+          component: () => import('../features/form/FormView.vue'),
           meta: { title: 'Record' },
         },
       ],
@@ -53,8 +48,10 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to, _from) => {
-  const isAuthenticated = !!tokenStore.getAccessToken()
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+  const isAuthenticated = authStore.isAuthenticated || (await authStore.bootstrapSession())
+
   if (to.meta.requiresAuth && !isAuthenticated) {
     return '/login'
   }

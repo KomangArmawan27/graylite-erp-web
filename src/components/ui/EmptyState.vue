@@ -18,5 +18,6 @@ defineProps<{
     <h3 v-if="title" class="text-lg font-medium text-gray-900 dark:text-gray-100 mb-1">{{ title }}</h3>
     <p class="text-sm text-gray-500 dark:text-gray-400 max-w-md mb-6">{{ message }}</p>
     <Button v-if="actionLabel && onAction" @click="onAction" variant="primary">{{ actionLabel }}</Button>
+    <slot />
   </div>
 </template>

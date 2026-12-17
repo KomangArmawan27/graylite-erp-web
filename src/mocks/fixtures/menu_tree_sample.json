@@ -1,7 +1,7 @@
 {
   "_comment": "synthetic, replace with a real response",
   "source": "control.objects",
-  "count": 3,
+  "count": 8,
   "items": [
     {
       "id": 1,
@@ -12,18 +12,38 @@
       "shortcut": null,
       "children": [
         {
-          "id": 6,
-          "type": "screen",
-          "caption": "Sales Order",
-          "title": "Sales Orders Management",
-          "iconKey": "sales",
-          "shortcut": "SO",
-          "command": "Browser.Sales.Order",
-          "hdrId": 128,
-          "screenType": "browser",
-          "detailHdrId": 129,
-          "supported": true,
-          "reason": null
+          "id": 2,
+          "type": "folder",
+          "caption": "Transactions",
+          "title": null,
+          "iconKey": null,
+          "shortcut": null,
+          "children": [
+            {
+              "id": 3,
+              "type": "folder",
+              "caption": "Orders",
+              "title": null,
+              "iconKey": null,
+              "shortcut": null,
+              "children": [
+                {
+                  "id": 6,
+                  "type": "screen",
+                  "caption": "Sales Order",
+                  "title": "Sales Orders Management",
+                  "iconKey": "sales",
+                  "shortcut": "SO",
+                  "command": "Browser.Sales.Order",
+                  "hdrId": 128,
+                  "screenType": "browser",
+                  "detailHdrId": 129,
+                  "supported": true,
+                  "reason": null
+                }
+              ]
+            }
+          ]
         },
         {
           "id": 7,
@@ -43,6 +63,44 @@
           "detailHdrId": null,
           "supported": false,
           "reason": "unsupported_type"
+        },
+        {
+          "id": 9,
+          "type": "screen",
+          "caption": "Unknown Legacy Screen",
+          "title": null,
+          "iconKey": null,
+          "shortcut": null,
+          "command": "Legacy.Unknown",
+          "hdrId": null,
+          "screenType": null,
+          "detailHdrId": null,
+          "supported": false,
+          "reason": "unknown_screen"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "folder",
+      "caption": "Purchasing",
+      "title": null,
+      "iconKey": "purchasing2",
+      "shortcut": null,
+      "children": [
+        {
+          "id": 11,
+          "type": "screen",
+          "caption": "Purchase Order",
+          "title": "Purchase Orders",
+          "iconKey": "purchasing",
+          "shortcut": "PO",
+          "command": "Browser.Purchase.Order",
+          "hdrId": 135,
+          "screenType": "browser",
+          "detailHdrId": 136,
+          "supported": true,
+          "reason": null
         }
       ]
     }

@@ -1,5 +1,6 @@
 import { apiClient } from '../client'
 import { FormMetaSchema, FormRecordSchema, type FormMeta, type FormRecord } from '../schemas/form'
+import type { SavePayload } from '../../lib/payload'
 
 export async function getFormMeta(hdrId: number): Promise<FormMeta> {
   const res = await apiClient.get(`/meta/form/${hdrId}`)
@@ -18,7 +19,7 @@ export async function getFormRecord(hdrId: number, recordId: number): Promise<Fo
 
 export async function createFormRecord(
   hdrId: number,
-  payload: FormRecord,
+  payload: SavePayload,
   idempotencyKey?: string
 ): Promise<FormRecord> {
   const headers: Record<string, string> = {}
@@ -32,7 +33,7 @@ export async function createFormRecord(
 export async function updateFormRecord(
   hdrId: number,
   recordId: number,
-  payload: FormRecord,
+  payload: SavePayload,
   idempotencyKey?: string
 ): Promise<FormRecord> {
   const headers: Record<string, string> = {}
