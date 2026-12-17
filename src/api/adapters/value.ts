@@ -21,7 +21,9 @@ function parseLocalDateValue(str: string): Date | null {
     const parsed = parse(trimmed, 'yyyy-MM-dd', new Date())
     return isValid(parsed) ? parsed : null
   }
-  const parsed = parseISO(trimmed)
+  // Normalize SQL timestamps with space separator (e.g. "2026-12-17 12:16:33.207000")
+  const normalized = trimmed.replace(/^(\d{4}-\d{2}-\d{2})\s+/, '$1T')
+  const parsed = parseISO(normalized)
   return isValid(parsed) ? parsed : null
 }
 

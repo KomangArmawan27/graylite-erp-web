@@ -8,6 +8,7 @@ defineProps<{
   confirmText?: string
   cancelText?: string
   danger?: boolean
+  loading?: boolean
 }>()
 
 defineEmits<{
@@ -53,18 +54,20 @@ defineEmits<{
               <div class="flex justify-end gap-3">
                 <button
                   type="button"
-                  class="px-4 py-2 text-sm font-medium rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors min-h-[44px]"
+                  :disabled="loading"
+                  class="px-4 py-2 text-sm font-medium rounded-lg text-gray-700 bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700 transition-colors min-h-[44px] disabled:opacity-50"
                   @click="$emit('cancel')"
                 >
                   {{ cancelText || 'Cancel' }}
                 </button>
                 <button
                   type="button"
-                  class="px-4 py-2 text-sm font-medium rounded-lg text-white transition-colors min-h-[44px]"
+                  :disabled="loading"
+                  class="px-4 py-2 text-sm font-medium rounded-lg text-white transition-colors min-h-[44px] disabled:opacity-50"
                   :class="danger ? 'bg-red-600 hover:bg-red-700' : 'bg-brand-600 hover:bg-brand-700'"
                   @click="$emit('confirm')"
                 >
-                  {{ confirmText || 'Confirm' }}
+                  {{ loading ? 'Working...' : confirmText || 'Confirm' }}
                 </button>
               </div>
             </DialogPanel>

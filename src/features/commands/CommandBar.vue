@@ -17,17 +17,23 @@ import Dialog from '../../components/ui/Dialog.vue'
 import BottomSheet from '../../components/ui/BottomSheet.vue'
 import { MoreHorizontal, Terminal } from '@lucide/vue'
 
-const props = defineProps<{
-  hdrId: number
-  commands: AdaptedCommand[]
-  mode: 'form' | 'browser'
-  variables?: AdaptedVariable[]
-  header?: Record<string, unknown>
-  recordId?: number | null
-  dirty?: boolean
-  onSave?: () => Promise<boolean>
-  enabled?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    hdrId: number
+    commands: AdaptedCommand[]
+    mode: 'form' | 'browser'
+    variables?: AdaptedVariable[]
+    header?: Record<string, unknown>
+    recordId?: number | null
+    dirty?: boolean
+    onSave?: () => Promise<boolean>
+    enabled?: boolean | null
+  }>(),
+  {
+    dirty: false,
+    enabled: null,
+  }
+)
 
 const emit = defineEmits<{
   (e: 'refresh'): void

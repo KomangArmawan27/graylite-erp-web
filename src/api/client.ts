@@ -77,7 +77,15 @@ apiClient.interceptors.request.use(
 )
 
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (import.meta.env.DEV) {
+      const timing = response.headers?.['server-timing'] as string | undefined
+      if (timing) {
+        console.debug(`[API ${response.config.method?.toUpperCase()} ${response.config.url}] Server-Timing: ${timing}`)
+      }
+    }
+    return response
+  },
   async (error: AxiosError) => {
     const originalRequest = (error.config ?? {}) as InternalAxiosConfig
 

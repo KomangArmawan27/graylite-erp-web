@@ -9,6 +9,7 @@ import {
 } from '../features/commands/useCommands'
 import CommandBar from '../features/commands/CommandBar.vue'
 import * as commandsApi from '../api/endpoints/commands'
+import { ApiError } from '../api/errors'
 
 describe('Commands helpers', () => {
   it('builds values strictly from kind=field variables and skips _-prefixed names', () => {
@@ -126,5 +127,50 @@ describe('CommandBar component', () => {
 
     expect(runSpy).toHaveBeenCalledWith(129, 11, { DocID: 225 })
     expect(savedWrapper.emitted('refresh')).toBeTruthy()
+  })
+
+  it('shows server message in dialog on 422 rule_violation without emitting refresh', async () => {
+    vi.spyOn(commandsApi, 'runScreenCommand').mockRejectedValue(
+      new ApiError(422, 'rule_violation', 'Credit limit exceeded for customer')
+    )
+
+    const wrapper = mount(CommandBar, {
+      props: {
+        hdrId: 129,
+        commands: [{ id: 11, name: 'Create PL', confirm: null, order: 1 }],
+        mode: 'form',
+        variables: [{ name: 'DocID', kind: 'field', from: 'doc_id' }],
+        header: { doc_id: 225 },
+        recordId: 225,
+        dirty: false,
+        enabled: true,
+      },
+      global: { plugins: [createPinia()] },
+      attachTo: document.body,
+    })
+
+    const btn = wrapper.findAll('button').find((b) => b.text().includes('Create PL'))
+    await btn!.trigger('click')
+    await flushPromises()
+    await nextTick()
+
+    expect(document.body.textContent).toContain('Credit limit exceeded for customer')
+    expect(wrapper.emitted('refresh')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('renders command buttons by default when enabled prop is omitted', () => {
+    const wrapper = mount(CommandBar, {
+      props: {
+        hdrId: 129,
+        commands: [{ id: 11, name: 'Create PL', confirm: null, order: 1 }],
+        mode: 'form',
+        header: { doc_id: 225 },
+        recordId: 225,
+      },
+      global: { plugins: [createPinia()] },
+    })
+
+    expect(wrapper.text()).toContain('Create PL')
   })
 })

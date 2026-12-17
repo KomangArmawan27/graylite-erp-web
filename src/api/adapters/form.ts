@@ -106,7 +106,7 @@ export function adaptFormMeta(meta: FormMeta): AdaptedFormMeta {
       }
       return adaptedField
     })
-    return { caption: tab.caption, fields }
+    return { caption: tab.caption ?? tab.name ?? 'General', fields }
   })
 
   const grids: Record<string, AdaptedGridMeta> = {}

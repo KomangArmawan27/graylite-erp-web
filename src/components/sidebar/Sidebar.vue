@@ -21,6 +21,7 @@ import {
   Eye,
   EyeOff,
   ChevronDown,
+  Shield,
   X,
 } from '@lucide/vue'
 
@@ -46,6 +47,9 @@ const route = useRoute()
 const authStore = useAuthStore()
 
 const userId = computed(() => String(authStore.user?.id ?? 'anon'))
+const isAdmin = computed(
+  () => authStore.user?.roles?.some((r) => r.toLowerCase() === 'admin') ?? false
+)
 const expandedStorageKey = computed(() => `sidebar.expanded.${userId.value}`)
 const recentsStorageKey = computed(() => `sidebar.recents.${userId.value}`)
 
@@ -598,6 +602,16 @@ async function handleLogout() {
         </div>
 
         <div class="flex items-center gap-1">
+          <router-link
+            v-if="isAdmin"
+            to="/admin"
+            @click="isMobileDrawer && $emit('close-mobile')"
+            class="p-2 rounded-lg text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-brand-600 transition-colors min-h-[40px] min-w-[40px] flex items-center justify-center"
+            title="Admin Diagnostics"
+            aria-label="Admin Diagnostics"
+          >
+            <Shield class="w-4 h-4" />
+          </router-link>
           <button
             v-if="features.menuShowUnsupported"
             type="button"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
+import { useQueryClient } from '@tanstack/vue-query'
 import {
   getFormMeta,
   getNewFormRecord,
@@ -8,6 +9,7 @@ import {
   createFormRecord,
   updateFormRecord,
 } from '../../api/endpoints/form'
+import { deleteFormRecord } from '../../api/endpoints/delete'
 import { adaptFormMeta, type AdaptedFormMeta, type AdaptedField } from '../../api/adapters/form'
 import { adaptRecord, type AdaptedGridState } from '../../api/adapters/record'
 import { toDisplay, type Cell } from '../../api/adapters/value'
@@ -34,16 +36,20 @@ import PickerSheet from '../picker/PickerSheet.vue'
 import GridEditor from '../grid/GridEditor.vue'
 import CommandBar from '../commands/CommandBar.vue'
 import FlowBanner from '../flow/FlowBanner.vue'
-import { Save, Info, AlertTriangle, X, RotateCcw } from '@lucide/vue'
+import { Save, Info, AlertTriangle, X, RotateCcw, Trash2 } from '@lucide/vue'
 
 const COMBO_WIDGETS = new Set(['combobox', 'comboquery', 'xcomboquery'])
 
 const route = useRoute()
 const router = useRouter()
+const queryClient = useQueryClient()
 const uiStore = useUiStore()
 const authStore = useAuthStore()
 const { insetPx: keyboardInsetPx } = useKeyboardInset()
 const idempotency = createIdempotencyTracker()
+
+const deleteDialogOpen = ref(false)
+const deletingRecord = ref(false)
 
 const userId = computed(() => String(authStore.user?.id ?? 'anon'))
 const availableDraft = ref<FormDraft | null>(null)
@@ -106,6 +112,13 @@ const isReadOnlyForm = computed(() => {
   if (meta.value.canSave === false) return true
   if (isFlowLocked.value) return true
   return false
+})
+
+const canDeleteRecord = computed(() => {
+  if (currentRecordId.value === null) return false
+  if (isReadOnlyForm.value) return false
+  if (route.query.canRemove === '0') return false
+  return true
 })
 
 const dirty = computed(() => {
@@ -371,12 +384,7 @@ async function executeSaveRequest(
     }
     return await createFormRecord(hdrId.value, payload, idempotencyKey)
   } catch (err: unknown) {
-    if (
-      err instanceof ApiError &&
-      err.code === 'conflict' &&
-      err.firstDetailCode === 'in_progress' &&
-      allowInProgressRetry
-    ) {
+    if (err instanceof ApiError && err.isInProgress && allowInProgressRetry) {
       await new Promise((resolve) => setTimeout(resolve, 2000))
       return executeSaveRequest(payload, idempotencyKey, false)
     }
@@ -414,10 +422,12 @@ async function handleSave(): Promise<boolean> {
     if (draftSaveTimer) clearTimeout(draftSaveTimer)
     await deleteDraft(userId.value, hdrId.value, prevRecordId)
 
-    if (wasNew && typeof savedId === 'number') {
-      currentRecordId.value = savedId
-      await deleteDraft(userId.value, hdrId.value, savedId)
-      await router.replace(`/f/${hdrId.value}/${savedId}`)
+    const numericSavedId =
+      savedId !== null && savedId !== undefined && savedId !== '' ? Number(savedId) : NaN
+    if (wasNew && Number.isFinite(numericSavedId)) {
+      currentRecordId.value = numericSavedId
+      await deleteDraft(userId.value, hdrId.value, numericSavedId)
+      await router.replace(`/f/${hdrId.value}/${numericSavedId}`)
     }
 
     flowRefreshNonce.value++
@@ -441,8 +451,16 @@ async function handleSave(): Promise<boolean> {
           }
         }
         if (parsed.unmapped.length > 0) {
+          const reqNote = err.requestId ? `\n(Request ID: ${err.requestId})` : ''
           ruleDialogTitle.value = 'Validation error'
-          ruleDialogMessage.value = parsed.unmapped.join('\n')
+          ruleDialogMessage.value = `${parsed.unmapped.join('\n')}${reqNote}`
+          ruleDialogOpen.value = true
+        } else if (
+          err.details.some((d) => d.code === 'unknown_field' || d.code === 'unknown_grid')
+        ) {
+          const reqNote = err.requestId ? ` (Request ID: ${err.requestId})` : ''
+          ruleDialogTitle.value = 'Configuration mismatch'
+          ruleDialogMessage.value = `${err.userMessage}${reqNote}`
           ruleDialogOpen.value = true
         }
       } else if (err.code === 'schema_stale') {
@@ -476,6 +494,57 @@ function handleFlowRecordReplaced(record: Parameters<typeof adaptRecord>[0]) {
   applyServerRecord(meta.value, record, false)
 }
 
+async function confirmDeleteRecord() {
+  if (currentRecordId.value === null || deletingRecord.value) return
+  deletingRecord.value = true
+  const recId = currentRecordId.value
+
+  try {
+    await deleteFormRecord(hdrId.value, recId)
+    deleteDialogOpen.value = false
+    if (draftSaveTimer) clearTimeout(draftSaveTimer)
+    await deleteDraft(userId.value, hdrId.value, recId)
+    queryClient.removeQueries({ queryKey: ['flow', hdrId.value, recId] })
+    await queryClient.invalidateQueries({ queryKey: ['rows'] })
+
+    // Clear dirty snapshot so route leave guard does not prompt
+    originalSnapshot.value = ''
+    uiStore.showToast('Record deleted', 'success')
+
+    const fromBrowser = typeof route.query.fromBrowser === 'string' ? route.query.fromBrowser : null
+    if (fromBrowser && /^\d+$/.test(fromBrowser)) {
+      await router.replace(`/b/${fromBrowser}`)
+    } else {
+      router.back()
+    }
+  } catch (err: unknown) {
+    deleteDialogOpen.value = false
+    if (err instanceof ApiError) {
+      if (err.isWritesDisabled) {
+        uiStore.showToast('Deleting is turned off on this server.', 'error', err.requestId)
+      } else if (err.isRoleNotAllowed || err.code === 'forbidden') {
+        uiStore.showToast('You do not have permission to delete this record.', 'error', err.requestId)
+      } else if (err.code === 'conflict' || err.status === 409) {
+        uiStore.showToast(
+          'This document is locked or referenced by another record and cannot be deleted.',
+          'error',
+          err.requestId
+        )
+        flowRefreshNonce.value++
+      } else if (err.code === 'not_found' || err.status === 404) {
+        uiStore.showToast('Record was already deleted.', 'info', err.requestId)
+        await queryClient.invalidateQueries({ queryKey: ['rows'] })
+      } else {
+        uiStore.showToast(err.userMessage, 'error', err.requestId)
+      }
+    } else {
+      uiStore.showToast('Failed to delete record.', 'error')
+    }
+  } finally {
+    deletingRecord.value = false
+  }
+}
+
 const visibleTabs = computed(() => meta.value?.tabs ?? [])
 const currentTab = computed(() => visibleTabs.value[activeTabIndex.value] ?? visibleTabs.value[0] ?? null)
 </script>
@@ -507,6 +576,18 @@ const currentTab = computed(() => visibleTabs.value[activeTabIndex.value] ?? vis
           @refresh="loadForm"
           @command-completed="flowRefreshNonce++"
         />
+        <Button
+          v-if="canDeleteRecord"
+          type="button"
+          @click="deleteDialogOpen = true"
+          :disabled="loading || saving || deletingRecord"
+          variant="danger"
+          class="gap-1.5 flex-shrink-0"
+          aria-label="Delete record"
+        >
+          <Trash2 class="w-4 h-4" />
+          <span class="hidden sm:inline">Delete</span>
+        </Button>
         <Button
           v-if="!isReadOnlyForm"
           type="button"
@@ -832,6 +913,18 @@ const currentTab = computed(() => visibleTabs.value[activeTabIndex.value] ?? vis
       cancelText="Close"
       @confirm="ruleDialogOpen = false"
       @cancel="ruleDialogOpen = false"
+    />
+
+    <Dialog
+      :isOpen="deleteDialogOpen"
+      :title="`Delete ${pageTitle}?`"
+      message="This will permanently remove the record and its line items."
+      confirmText="Delete"
+      cancelText="Cancel"
+      danger
+      :loading="deletingRecord"
+      @confirm="confirmDeleteRecord"
+      @cancel="() => { if (!deletingRecord) deleteDialogOpen = false }"
     />
 
     <Dialog

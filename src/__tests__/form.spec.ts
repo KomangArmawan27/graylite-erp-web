@@ -13,6 +13,7 @@ import {
 import GridEditor from '../features/grid/GridEditor.vue'
 import FormView from '../features/form/FormView.vue'
 import * as formApi from '../api/endpoints/form'
+import * as flowApi from '../api/endpoints/flow'
 import * as optionsApi from '../api/endpoints/options'
 import SelectField from '../components/fields/SelectField.vue'
 import { ApiError } from '../api/errors'
@@ -174,6 +175,9 @@ describe('FormView', () => {
 
   it('sanitizes label HTML, saves new record, replaces local state from server response, and updates route', async () => {
     vi.spyOn(formApi, 'getFormMeta').mockResolvedValue(formMetaFixture)
+    vi.spyOn(flowApi, 'getRecordFlow').mockRejectedValue(
+      new ApiError(404, 'flow_not_supported', 'No flow')
+    )
     vi.spyOn(formApi, 'getNewFormRecord').mockResolvedValue({
       header: { doc_date: '2026-11-04', doc_no: '', cust_id: 1, cust_no: 'CUST-001', doc_total: '0.00', doc_disc: '0.00' },
       grids: { '132': { rows: [] } },
@@ -254,6 +258,61 @@ describe('FormView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Date is required')
+  })
+
+  it('mounts FlowBanner and renders Posting button on an existing record route (/f/129/226)', async () => {
+    vi.spyOn(formApi, 'getFormMeta').mockResolvedValue(formMetaFixture)
+    vi.spyOn(formApi, 'getFormRecord').mockResolvedValue({
+      header: {
+        doc_id: 226,
+        doc_date: '2026-03-29',
+        doc_no: '',
+        docflow_seq: 0,
+        cust_id: 1,
+        cust_no: 'CUST-001',
+        doc_total: '787850.00',
+      },
+      grids: { '132': { rows: [] } },
+      schemaVersion: '7f02a18c',
+    })
+    const flowSpy = vi.spyOn(flowApi, 'getRecordFlow').mockResolvedValue({
+      doctypeId: 32,
+      docId: 226,
+      current: {
+        seq: 0,
+        label: 'New Entry',
+        color: 'red',
+        canEdit: true,
+        stateAllowsEdit: true,
+      },
+      states: [
+        { seq: 0, label: 'New Entry', color: 'red', idx: 3 },
+        { seq: 10, label: 'Posted', color: null, idx: 9 },
+      ],
+      transitionsKnown: true,
+      transitions: [{ to: 10, label: 'Posting', color: null, confirm: null, locksDocument: true }],
+      history: [],
+    })
+
+    const pinia = createPinia()
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/f/:hdrId/:recordId', component: FormView }],
+    })
+    await router.push('/f/129/226')
+    await router.isReady()
+
+    const wrapper = mount(FormView, {
+      global: { plugins: [pinia, router, [VueQueryPlugin, { queryClient }]] },
+    })
+    await flushPromises()
+    await nextTick()
+    await flushPromises()
+
+    expect(flowSpy).toHaveBeenCalledWith(129, 226)
+    expect(wrapper.text()).toContain('New Entry')
+    expect(wrapper.text()).toContain('Posting')
   })
 })
 

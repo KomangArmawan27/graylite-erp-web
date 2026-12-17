@@ -28,6 +28,12 @@ const router = createRouter({
           meta: { title: 'Browser' },
         },
         {
+          path: 'g/:hdrId',
+          name: 'grid',
+          component: () => import('../features/grid/GridPage.vue'),
+          meta: { title: 'Grid' },
+        },
+        {
           path: 'f/:hdrId/new',
           name: 'form-new',
           component: () => import('../features/form/FormView.vue'),
@@ -38,6 +44,12 @@ const router = createRouter({
           name: 'form-record',
           component: () => import('../features/form/FormView.vue'),
           meta: { title: 'Record' },
+        },
+        {
+          path: 'admin',
+          name: 'admin',
+          component: () => import('../features/admin/AdminPage.vue'),
+          meta: { title: 'Admin Diagnostics', requiresAdmin: true },
         },
       ],
     },
@@ -57,6 +69,12 @@ router.beforeEach(async (to) => {
   }
   if (to.path === '/login' && isAuthenticated) {
     return '/'
+  }
+  if (to.meta.requiresAdmin) {
+    const isAdmin = authStore.user?.roles?.some((r) => r.toLowerCase() === 'admin') ?? false
+    if (!isAdmin) {
+      return '/'
+    }
   }
 })
 

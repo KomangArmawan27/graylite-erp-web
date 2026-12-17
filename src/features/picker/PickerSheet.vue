@@ -54,14 +54,14 @@ const metaQuery = useQuery({
 const rowsQuery = useInfiniteQuery({
   queryKey: computed(() => ['picker', props.pickerHdrId, debouncedSearch.value]),
   enabled: computed(() => props.isOpen && props.pickerHdrId > 0),
-  initialPageParam: null as string | null,
+  initialPageParam: 1,
   queryFn: ({ pageParam }) =>
     getPickerRows(props.pickerHdrId, {
       q: debouncedSearch.value || undefined,
-      cursor: pageParam,
+      page: pageParam,
       pageSize: 50,
     }),
-  getNextPageParam: (lastPage) => (lastPage.hasMore ? lastPage.nextCursor : undefined),
+  getNextPageParam: (lastPage, allPages) => (lastPage.hasMore ? allPages.length + 1 : undefined),
   staleTime: 30 * 1000,
 })
 

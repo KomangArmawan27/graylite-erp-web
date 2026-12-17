@@ -26,7 +26,7 @@ describe('Browser Meta Adapter', () => {
       ],
       filters: [
         { name: 'ADate', label: 'From', type: 'date', default: '2026-01-01', required: true, hidden: false },
-        { name: 'BDate', label: 'To', type: 'date', default: 'EDOM("2026-03-10")', required: true, hidden: '' },
+        { name: 'BDate', label: 'To', type: 'date', default: null, defaultExpression: 'EDOM("2026-03-10")', required: true, hidden: '' },
         { name: 'HiddenF', label: 'Hidden', type: 'text', default: null, hidden: true },
       ],
       layout: null,

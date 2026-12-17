@@ -21,24 +21,92 @@ export class ApiError extends Error {
     this.details = details
   }
 
-  get isWritesDisabled(): boolean {
-    return this.code === 'forbidden' && this.details.some((d) => d.code === 'writes_disabled')
-  }
-
   get firstDetailCode(): string | undefined {
     return this.details[0]?.code
   }
 
+  private hasDetailCode(code: string): boolean {
+    return this.details.some((d) => d.code === code)
+  }
+
+  get isWritesDisabled(): boolean {
+    return (
+      this.code === 'writes_disabled' ||
+      (this.code === 'forbidden' && this.hasDetailCode('writes_disabled'))
+    )
+  }
+
+  get isRoleNotAllowed(): boolean {
+    return (
+      this.code === 'role_not_allowed' ||
+      (this.code === 'forbidden' && this.hasDetailCode('role_not_allowed'))
+    )
+  }
+
+  get isInProgress(): boolean {
+    return (
+      this.code === 'in_progress' ||
+      (this.code === 'conflict' && this.hasDetailCode('in_progress'))
+    )
+  }
+
+  get isKeyReused(): boolean {
+    return (
+      this.code === 'key_reused' ||
+      (this.code === 'conflict' && this.hasDetailCode('key_reused'))
+    )
+  }
+
+  get isStaleState(): boolean {
+    return (
+      this.code === 'stale_state' ||
+      (this.code === 'conflict' && this.hasDetailCode('stale_state'))
+    )
+  }
+
+  get isFlowNotSupported(): boolean {
+    return this.code === 'flow_not_supported'
+  }
+
   get userMessage(): string {
+    if (this.isWritesDisabled) {
+      return 'Saving/deleting is turned off on this server.'
+    }
+    if (this.isRoleNotAllowed) {
+      return 'You do not have permission for this action.'
+    }
+    if (this.isInProgress) {
+      return 'Another save is in progress. Retrying...'
+    }
+    if (this.isKeyReused) {
+      return 'This save request conflicted with a previous request.'
+    }
+    if (this.isStaleState) {
+      return 'The document state changed. Please review the latest state.'
+    }
+
     switch (this.code) {
       case 'unauthorized':
         return 'Your session has expired. Please sign in again.'
+      case 'transition_not_allowed':
+        return 'This status transition is not allowed.'
       case 'forbidden':
-        return this.isWritesDisabled ? 'Saving is turned off on this server.' : 'You do not have access.'
+        if (this.hasDetailCode('no_detail_form') || this.hasDetailCode('no_referencing_browser')) {
+          return 'This screen does not support adding or deleting records.'
+        }
+        if (this.hasDetailCode('grid_readonly')) {
+          return 'Line items in this section cannot be modified.'
+        }
+        return 'You do not have access.'
+      case 'flow_not_supported':
+        return 'Document workflow is not configured for this screen.'
       case 'not_found':
       case 'wrong_screen_type':
         return 'The requested record or screen was not found.'
       case 'validation_failed':
+        if (this.hasDetailCode('unknown_field') || this.hasDetailCode('unknown_grid')) {
+          return 'The form payload did not match the server configuration. Please reload the screen.'
+        }
         return 'Please correct the validation errors on the form.'
       case 'invalid_filter':
         return 'One or more filter values are invalid.'
@@ -47,12 +115,6 @@ export class ApiError extends Error {
       case 'schema_stale':
         return 'The form configuration has changed. Please review your updates.'
       case 'conflict':
-        if (this.firstDetailCode === 'in_progress') {
-          return 'Another save is in progress. Retrying...'
-        }
-        if (this.firstDetailCode === 'key_reused') {
-          return 'This save request conflicted with a previous request.'
-        }
         return this.message || 'A conflict occurred while saving.'
       case 'rule_violation':
         return this.message || 'A business rule prevented this action.'

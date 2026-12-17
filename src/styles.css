@@ -2,8 +2,12 @@
 
 @theme {
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --color-brand-600: #0f6e8c;
   --color-brand-50: #e6f3f7;
+  --color-brand-300: #7cc4d9;
+  --color-brand-400: #3ba3c2;
+  --color-brand-600: #0f6e8c;
+  --color-brand-700: #0b566e;
+  --color-brand-900: #063443;
 }
 
 @utility pt-safe {

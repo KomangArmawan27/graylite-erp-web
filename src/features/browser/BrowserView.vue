@@ -3,18 +3,22 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useQuery, useInfiniteQuery, useQueryClient } from '@tanstack/vue-query'
 import { getBrowserMeta, getBrowserRows } from '../../api/endpoints/browser'
+import { deleteBrowserRow } from '../../api/endpoints/delete'
 import { adaptBrowserMeta, type AdaptedColumn } from '../../api/adapters/browser'
 import { adaptRows, type AdaptedRow } from '../../api/adapters/rows'
 import { toDisplay, type Cell } from '../../api/adapters/value'
 import { ApiError } from '../../api/errors'
+import { deleteDraft } from '../../lib/drafts'
 import { parseFlowState } from '../../lib/html'
 import { useAuthStore } from '../../stores/auth'
+import { useUiStore } from '../../stores/ui'
 import Skeleton from '../../components/ui/Skeleton.vue'
 import ErrorState from '../../components/ui/ErrorState.vue'
 import EmptyState from '../../components/ui/EmptyState.vue'
 import Badge from '../../components/ui/Badge.vue'
 import Button from '../../components/ui/Button.vue'
 import BottomSheet from '../../components/ui/BottomSheet.vue'
+import Dialog from '../../components/ui/Dialog.vue'
 import CommandBar from '../commands/CommandBar.vue'
 import {
   Plus,
@@ -27,6 +31,7 @@ import {
   LayoutGrid,
   Table as TableIcon,
   ArrowUpDown,
+  Trash2,
   X,
 } from '@lucide/vue'
 
@@ -36,6 +41,10 @@ const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
 const authStore = useAuthStore()
+const uiStore = useUiStore()
+
+const pendingDeleteRow = ref<AdaptedRow | null>(null)
+const deletingRow = ref(false)
 
 const hdrId = computed(() => Number(route.params.hdrId))
 const userId = computed(() => String(authStore.user?.id ?? 'anon'))
@@ -265,6 +274,73 @@ const isTransientRowsError = computed(() => {
 
 const canOpenRow = computed(() => meta.value?.detailHdrId != null)
 const canAddRecord = computed(() => meta.value?.canAdd === true && meta.value?.detailHdrId != null)
+const canRemoveRecord = computed(
+  () => meta.value?.canRemove === true && meta.value?.detailHdrId != null
+)
+
+function isRowInFlow(row: AdaptedRow): boolean {
+  const seq = row.docflow_seq
+  return seq !== undefined && seq !== null && Number(seq) !== 0
+}
+
+function rowDisplayTitle(row: AdaptedRow): string {
+  if (meta.value?.layout.title) {
+    return formatCell(row, meta.value.layout.title) || `New entry #${row.__key}`
+  }
+  return `Entry #${row.__key}`
+}
+
+function requestDeleteRow(row: AdaptedRow) {
+  if (!canRemoveRecord.value || isRowInFlow(row) || deletingRow.value) return
+  pendingDeleteRow.value = row
+}
+
+async function confirmDeleteRow() {
+  const row = pendingDeleteRow.value
+  const m = meta.value
+  if (!row || !m || deletingRow.value) return
+
+  deletingRow.value = true
+  const rowId = row.__key as string | number
+  try {
+    await deleteBrowserRow(hdrId.value, rowId)
+    pendingDeleteRow.value = null
+    if (m.detailHdrId != null) {
+      const numericId = Number(rowId)
+      if (Number.isFinite(numericId)) {
+        await deleteDraft(userId.value, m.detailHdrId, numericId)
+        queryClient.removeQueries({ queryKey: ['flow', m.detailHdrId, numericId] })
+      }
+    }
+    await queryClient.invalidateQueries({ queryKey: ['rows', hdrId.value] })
+    uiStore.showToast('Record deleted', 'success')
+  } catch (err: unknown) {
+    pendingDeleteRow.value = null
+    if (err instanceof ApiError) {
+      if (err.isWritesDisabled) {
+        uiStore.showToast('Deleting is turned off on this server.', 'error', err.requestId)
+      } else if (err.isRoleNotAllowed || err.code === 'forbidden') {
+        uiStore.showToast('You do not have permission to delete this record.', 'error', err.requestId)
+      } else if (err.code === 'conflict' || err.status === 409) {
+        uiStore.showToast(
+          'This document is locked or referenced by another record and cannot be deleted.',
+          'error',
+          err.requestId
+        )
+        void rowsQuery.refetch()
+      } else if (err.code === 'not_found' || err.status === 404) {
+        uiStore.showToast('Record was already deleted.', 'info', err.requestId)
+        void queryClient.invalidateQueries({ queryKey: ['rows', hdrId.value] })
+      } else {
+        uiStore.showToast(err.userMessage, 'error', err.requestId)
+      }
+    } else {
+      uiStore.showToast('Failed to delete record.', 'error')
+    }
+  } finally {
+    deletingRow.value = false
+  }
+}
 
 function applyFilters() {
   appliedFilters.value = { ...draftFilters.value }
@@ -317,7 +393,13 @@ function toggleExpand(rowKey: string) {
 
 function openRow(row: AdaptedRow) {
   if (!meta.value?.detailHdrId) return
-  void router.push(`/f/${meta.value.detailHdrId}/${String(row.__key)}`)
+  void router.push({
+    path: `/f/${meta.value.detailHdrId}/${String(row.__key)}`,
+    query: {
+      fromBrowser: String(hdrId.value),
+      canRemove: meta.value.canRemove ? '1' : '0',
+    },
+  })
 }
 
 function addNew() {
@@ -673,6 +755,13 @@ onUnmounted(() => {
                       <span v-else-if="sortParam === `${col.name}:desc`" aria-label="Sorted descending">↓</span>
                     </span>
                   </th>
+                  <th
+                    v-if="canRemoveRecord"
+                    scope="col"
+                    class="px-3 py-3 text-right text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider w-16"
+                  >
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
@@ -701,6 +790,18 @@ onUnmounted(() => {
                     <template v-else>
                       {{ formatCell(row, col.name) }}
                     </template>
+                  </td>
+                  <td v-if="canRemoveRecord" class="px-3 py-3 text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      :disabled="isRowInFlow(row)"
+                      :title="isRowInFlow(row) ? 'Document is already in flow' : 'Delete record'"
+                      aria-label="Delete record"
+                      @click.stop="requestDeleteRow(row)"
+                      class="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30 disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                    >
+                      <Trash2 class="w-4 h-4" />
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -773,21 +874,38 @@ onUnmounted(() => {
               </div>
             </div>
 
-            <!-- Row 4: Collapsible Details -->
-            <div v-if="meta.layout.details.length > 0" class="pt-1">
-              <button
-                type="button"
-                @click.stop="toggleExpand(String(row.__key))"
-                class="inline-flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline py-1"
-                :aria-expanded="Boolean(expandedRows[String(row.__key)])"
-              >
-                <ChevronUp v-if="expandedRows[String(row.__key)]" class="w-3.5 h-3.5" />
-                <ChevronDown v-else class="w-3.5 h-3.5" />
-                <span>{{ expandedRows[String(row.__key)] ? 'Hide details' : 'Show more' }}</span>
-              </button>
+            <!-- Row 4: Collapsible Details & Row Delete Action -->
+            <div v-if="meta.layout.details.length > 0 || canRemoveRecord" class="pt-1">
+              <div class="flex items-center justify-between gap-2">
+                <button
+                  v-if="meta.layout.details.length > 0"
+                  type="button"
+                  @click.stop="toggleExpand(String(row.__key))"
+                  class="inline-flex items-center gap-1 text-xs font-medium text-brand-600 dark:text-brand-400 hover:underline py-1"
+                  :aria-expanded="Boolean(expandedRows[String(row.__key)])"
+                >
+                  <ChevronUp v-if="expandedRows[String(row.__key)]" class="w-3.5 h-3.5" />
+                  <ChevronDown v-else class="w-3.5 h-3.5" />
+                  <span>{{ expandedRows[String(row.__key)] ? 'Hide details' : 'Show more' }}</span>
+                </button>
+                <span v-else />
+
+                <button
+                  v-if="canRemoveRecord"
+                  type="button"
+                  :disabled="isRowInFlow(row)"
+                  :title="isRowInFlow(row) ? 'Document is already in flow' : 'Delete record'"
+                  aria-label="Delete record"
+                  @click.stop="requestDeleteRow(row)"
+                  class="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/30 px-2 py-1.5 rounded-lg disabled:opacity-40 disabled:cursor-not-allowed min-h-[36px]"
+                >
+                  <Trash2 class="w-3.5 h-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
 
               <dl
-                v-if="expandedRows[String(row.__key)]"
+                v-if="meta.layout.details.length > 0 && expandedRows[String(row.__key)]"
                 class="mt-2 pt-2 border-t border-gray-100 dark:border-gray-800 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs"
               >
                 <template v-for="detailCol in meta.layout.details" :key="detailCol">
@@ -846,6 +964,19 @@ onUnmounted(() => {
           </div>
         </div>
       </BottomSheet>
+
+      <!-- Delete Confirmation Modal -->
+      <Dialog
+        :isOpen="pendingDeleteRow !== null"
+        :title="pendingDeleteRow ? `Delete ${rowDisplayTitle(pendingDeleteRow)}?` : 'Delete record?'"
+        message="This will permanently remove the record and its line items."
+        confirmText="Delete"
+        cancelText="Cancel"
+        danger
+        :loading="deletingRow"
+        @confirm="confirmDeleteRow"
+        @cancel="() => { if (!deletingRow) pendingDeleteRow = null }"
+      />
 
       <!-- Mobile Floating Action Button (+) -->
       <button

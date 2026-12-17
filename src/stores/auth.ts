@@ -81,7 +81,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (!token) return false
     try {
       const u = await getCurrentUser()
-      user.value = u
+      user.value = { ...u, name: u.name ?? user.value?.name }
       return true
     } catch {
       clearLocalSession()
@@ -112,7 +112,7 @@ export const useAuthStore = defineStore('auth', () => {
         const newToken = await refreshAccessToken()
         accessToken.value = newToken
         const u = await getCurrentUser()
-        user.value = u
+        user.value = { ...u, name: u.name ?? user.value?.name }
         return true
       } catch {
         clearLocalSession()

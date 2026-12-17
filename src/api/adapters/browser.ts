@@ -96,14 +96,16 @@ export interface AdaptedBrowserMeta {
   commands: AdaptedCommand[]
 }
 
-function resolveFilterDefault(rawDefault: string | null | undefined): string | null {
-  if (!rawDefault) return null
-  const trimmed = rawDefault.trim()
-  if (!trimmed) return null
-  if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) {
-    return trimmed
+function resolveFilterDefault(
+  rawDefault: string | null | undefined,
+  defaultExpression?: string | null
+): string | null {
+  const candidate = rawDefault?.trim() || defaultExpression?.trim() || ''
+  if (!candidate) return null
+  if (/^\d{4}-\d{2}-\d{2}/.test(candidate)) {
+    return candidate
   }
-  const evaluated = evaluateExpression(trimmed, {})
+  const evaluated = evaluateExpression(candidate, {})
   if (evaluated instanceof Decimal) return evaluated.toString()
   if (typeof evaluated === 'string' && evaluated.length > 0) return evaluated
   return null
@@ -199,7 +201,7 @@ export function adaptBrowserMeta(meta: BrowserMeta): AdaptedBrowserMeta {
     type: f.type,
     hidden: f.hidden === true,
     required: f.required === true,
-    default: resolveFilterDefault(f.default),
+    default: resolveFilterDefault(f.default, f.defaultExpression),
   }))
   const visibleFilters = filters.filter((f) => !f.hidden)
   const layout = resolveLayout(meta.layout, visibleColumns, meta.dateColumn)

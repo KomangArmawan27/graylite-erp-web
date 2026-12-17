@@ -1,5 +1,11 @@
 import { apiClient } from '../client'
-import { LoginResponseSchema, type LoginRequest, type LoginResponse } from '../schemas/auth'
+import {
+  LoginResponseSchema,
+  MeResponseSchema,
+  type LoginRequest,
+  type LoginResponse,
+  type MeResponse,
+} from '../schemas/auth'
 
 export async function login(credentials: LoginRequest): Promise<LoginResponse> {
   const res = await apiClient.post('/auth/login', credentials)
@@ -10,7 +16,7 @@ export async function logout(): Promise<void> {
   await apiClient.post('/auth/logout')
 }
 
-export async function getCurrentUser() {
-  const res = await apiClient.get('/me')
-  return res.data
+export async function getCurrentUser(): Promise<MeResponse> {
+  const res = await apiClient.get('/auth/me')
+  return MeResponseSchema.parse(res.data)
 }

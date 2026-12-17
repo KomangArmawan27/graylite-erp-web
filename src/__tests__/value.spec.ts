@@ -23,9 +23,10 @@ describe('Value Adapter and Formatting', () => {
     expect(toDisplay(false, 'boolean', 0)).toBe('No')
   })
 
-  it('formats local date-only and datetime values without day shift', () => {
+  it('formats local date-only and datetime values without day shift (including SQL space timestamps)', () => {
     expect(toDisplay('2026-03-29', 'date', 0)).toBe('29-03-2026')
     expect(toDisplay('2026-01-01', 'date', 0)).toBe('01-01-2026')
     expect(toDisplay('2026-03-29T09:15:00', 'datetime', 0)).toBe('29-03-2026 09:15')
+    expect(toDisplay('2026-12-17 12:16:33.207000', 'datetime', 0)).toBe('17-12-2026 12:16')
   })
 })

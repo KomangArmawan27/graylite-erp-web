@@ -112,7 +112,9 @@ export function fromTree(response: MenuTreeResponse, showUnsupported: boolean = 
     if (node.type === 'screen') {
       const iconKey = node.iconKey ?? null
       const shortcut = node.shortcut ?? null
-      const isSupported = node.supported && node.screenType === 'browser' && node.hdrId != null
+      const isSupportedBrowser = node.supported && node.screenType === 'browser' && node.hdrId != null
+      const isSupportedGrid = node.supported && node.screenType === 'grid' && node.hdrId != null
+      const isSupported = isSupportedBrowser || isSupportedGrid
       const disabled = !isSupported
 
       if (!showUnsupported && disabled) {
@@ -125,7 +127,11 @@ export function fromTree(response: MenuTreeResponse, showUnsupported: boolean = 
           : 'This screen is not configured'
         : null
 
-      const to = isSupported ? `/b/${node.hdrId}` : null
+      const to = isSupportedBrowser
+        ? `/b/${node.hdrId}`
+        : isSupportedGrid
+          ? `/g/${node.hdrId}`
+          : null
       const titleText = node.title ? htmlToText(node.title) : null
       const subtitle = titleText && titleText !== label ? titleText : null
       const searchText = `${label} ${titleText || ''} ${shortcut || ''} ${node.command || ''}`.toLowerCase()

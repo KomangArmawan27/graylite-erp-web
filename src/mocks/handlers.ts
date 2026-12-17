@@ -107,7 +107,7 @@ const mockFormMeta = {
   journalView: false,
   tabs: [
     {
-      caption: 'General',
+      name: 'General',
       fields: [
         { name: 'doc_id', caption: 'ID', widget: 'integer', type: 'integer', readonly: true, hidden: true, isId: true },
         { name: 'doc_date', caption: 'Date', widget: 'date', type: 'date', readonly: false, update: true },
@@ -229,8 +229,16 @@ export const handlers = [
     return HttpResponse.json({ ok: true })
   }),
 
-  http.get('/v1/me', async () => {
-    return HttpResponse.json({ id: 1, login: 'admin', name: 'Administrator', roles: ['admin'] })
+  http.get('/v1/auth/me', async () => {
+    return HttpResponse.json({
+      id: 1,
+      login: 'admin',
+      roles: ['Admin'],
+      ccId: 1,
+      divId: null,
+      wareId: 1,
+      sid: 'mock-sid-1',
+    })
   }),
 
   http.get('/v1/menu', async () => {
@@ -430,8 +438,8 @@ export const handlers = [
     const id = Number(params.hdrId)
     const url = new URL(request.url)
     const q = (url.searchParams.get('q') ?? '').trim().toLowerCase()
-    const cursor = url.searchParams.get('cursor')
-    const pageSize = Math.max(1, Number(url.searchParams.get('pageSize') ?? '50'))
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? '1'))
+    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') ?? '30')))
 
     const sourceRows: Array<Record<string, unknown>> =
       id === 804 ? mockItemPickerRows : mockCustomerPickerRows
@@ -442,17 +450,10 @@ export const handlers = [
           Object.values(r).some((v) => String(v ?? '').toLowerCase().includes(q))
         )
 
-    const offset = cursor ? Number(cursor) : 0
+    const offset = (page - 1) * pageSize
     const items = filtered.slice(offset, offset + pageSize)
-    const nextOffset = offset + pageSize
-    const hasMore = nextOffset < filtered.length
 
-    return HttpResponse.json({
-      items,
-      pageSize,
-      hasMore,
-      nextCursor: hasMore ? String(nextOffset) : null,
-    })
+    return HttpResponse.json({ items })
   }),
 
   http.post('/v1/screens/:hdrId/commands/:cmdId/run', async ({ params }) => {
@@ -486,51 +487,95 @@ export const handlers = [
         stateAllowsEdit: true,
       },
       states: [
-        { seq: 0, label: 'New Entry', color: 'red', idx: 0 },
-        { seq: 1, label: 'Documented', color: 'blue', idx: 1 },
-        { seq: 2, label: 'Approved', color: 'green', idx: 2 },
+        { seq: 1, label: 'Documented', color: 'red', idx: 1 },
+        { seq: 2, label: 'Approved', color: 'blue', idx: 2 },
+        { seq: 0, label: 'New Entry', color: 'red', idx: 3 },
+        { seq: 3, label: 'Canceled', color: null, idx: 4 },
+        { seq: 4, label: 'Delivered', color: null, idx: 5 },
+        { seq: 5, label: 'Cancel Remaining', color: null, idx: 6 },
+        { seq: 6, label: 'Closed', color: null, idx: 7 },
+        { seq: 255, label: 'Void', color: null, idx: 8 },
+        { seq: 10, label: 'Posted', color: null, idx: 9 },
       ],
       transitionsKnown: true,
       transitions: [
-        { to: 1, label: 'Document', confirm: null, locksDocument: false },
+        { to: 10, label: 'Posting', color: null, confirm: null, locksDocument: true },
       ],
-      history: [
-        {
-          flowId: 5064599,
-          from: 0,
-          to: 0,
-          at: '2026-11-05T16:24:34',
-          user: 'Administrator',
-          ok: true,
-          message: 'Created',
-          docNo: `SO-2026-${docId}`,
-        },
-      ],
+      history: [],
     })
   }),
 
   http.post('/v1/forms/:hdrId/records/:recordId/flow/transitions', async ({ params, request }) => {
     const docId = Number(params.recordId)
     const body = (await request.json()) as { from: number; to: number }
+    const isPosted = body.to === 10
+    const isVoid = body.to === 255
+    const states = [
+      { seq: 1, label: 'Documented', color: 'red', idx: 1 },
+      { seq: 2, label: 'Approved', color: 'blue', idx: 2 },
+      { seq: 0, label: 'New Entry', color: 'red', idx: 3 },
+      { seq: 3, label: 'Canceled', color: null, idx: 4 },
+      { seq: 4, label: 'Delivered', color: null, idx: 5 },
+      { seq: 5, label: 'Cancel Remaining', color: null, idx: 6 },
+      { seq: 6, label: 'Closed', color: null, idx: 7 },
+      { seq: 255, label: 'Void', color: null, idx: 8 },
+      { seq: 10, label: 'Posted', color: null, idx: 9 },
+    ]
+    const current = isPosted
+      ? { seq: 10, label: 'Posted', color: null, canEdit: false, stateAllowsEdit: false }
+      : isVoid
+        ? { seq: 255, label: 'Void', color: null, canEdit: false, stateAllowsEdit: false }
+        : { seq: 0, label: 'New Entry', color: 'red', canEdit: true, stateAllowsEdit: true }
+    const transitions = isPosted
+      ? [
+          { to: 255, label: 'batal', color: 'green', confirm: null, locksDocument: true },
+          { to: 0, label: 'Revise', color: null, confirm: null, locksDocument: false },
+        ]
+      : isVoid
+        ? []
+        : [{ to: 10, label: 'Posting', color: null, confirm: null, locksDocument: true }]
+
     return HttpResponse.json({
-      status: 'done',
-      message: `Moved to step ${body.to}`,
+      flowId: 4921165,
+      from: body.from,
+      to: body.to,
+      docNo: '',
+      flow: {
+        doctypeId: 32,
+        docId,
+        current,
+        states,
+        transitionsKnown: true,
+        transitions,
+        history: [
+          {
+            flowId: 4921165,
+            from: body.from,
+            to: body.to,
+            at: '2026-12-17 12:16:33.207000',
+            user: 'Administrator',
+            ok: true,
+            message: null,
+            docNo: '',
+          },
+        ],
+      },
       record: {
         schemaVersion: mockFormMeta.schemaVersion,
         header: {
           doc_id: docId,
-          doc_no: `SO-2026-${docId}`,
+          doc_no: `SO2603${String(docId).padStart(4, '0')}`,
           doc_date: '2026-03-29',
           cust_id: 1,
           cust_no: 'CUST-001',
           cust_desc: 'Acme Corp',
-          doc_total: '840000.00',
+          doc_total: '787850.0000',
           docflow_seq: body.to,
         },
         grids: {
           '132': {
             rows: [
-              { trans_id: 1, item_id: 10, item_no: 'ITEM-01', item_desc: 'Widget', trans_qty: '10', trans_price: '84000.00', trans_total: '840000.00' },
+              { trans_id: 1, item_id: 10, item_no: 'ITEM-01', item_desc: 'Widget', trans_qty: '10', trans_price: '78785.00', trans_total: '787850.00' },
             ],
           },
         },
@@ -539,11 +584,106 @@ export const handlers = [
   }),
 
   http.get('/v1/forms/:hdrId/fields/:name/options', async () => {
-    return HttpResponse.json([
-      { value: 'CASH', label: 'Cash' },
-      { value: 'NET30', label: 'Net 30 Days' },
-      { value: 'NET60', label: 'Net 60 Days' },
-    ])
+    return HttpResponse.json({
+      options: [
+        { id: 'CASH', name: 'Cash' },
+        { id: 'NET30', name: 'Net 30 Days' },
+        { id: 'NET60', name: 'Net 60 Days' },
+      ],
+    })
+  }),
+
+  http.delete('/v1/browsers/:hdrId/rows/:rowId', async ({ params }) => {
+    const rowId = Number(params.rowId)
+    const idx = mockBrowserRowsList.findIndex((r) => Number(r.doc_id) === rowId)
+    if (idx === -1) {
+      return HttpResponse.json(
+        { error: { code: 'not_found', message: 'Record not found', requestId: 'mock-del-404' } },
+        { status: 404 }
+      )
+    }
+    mockBrowserRowsList.splice(idx, 1)
+    return HttpResponse.json({
+      rowId: String(rowId),
+      recordId: String(rowId),
+      detailHdrId: 129,
+      deleted: true,
+    })
+  }),
+
+  http.delete('/v1/forms/:hdrId/records/:recordId', async ({ params }) => {
+    const recordId = Number(params.recordId)
+    const idx = mockBrowserRowsList.findIndex((r) => Number(r.doc_id) === recordId)
+    if (idx !== -1) {
+      mockBrowserRowsList.splice(idx, 1)
+    }
+    return HttpResponse.json({
+      recordId: String(recordId),
+      deleted: true,
+    })
+  }),
+
+  http.get('/v1/meta/grid/:hdrId', async ({ params }) => {
+    return HttpResponse.json({
+      ...mockFormMeta.grids['132'],
+      hdrId: Number(params.hdrId),
+    })
+  }),
+
+  http.get('/v1/grids/:hdrId/rows', async ({ request }) => {
+    const url = new URL(request.url)
+    const parentId = url.searchParams.get('parentId')
+    const allRows = [
+      { trans_id: 1, doc_id: 225, item_id: 10, item_no: 'ITEM-01', item_desc: 'Standard Widget', trans_qty: '2.00', trans_price: '55000.00', trans_total: '110000.00' },
+      { trans_id: 2, doc_id: 226, item_id: 11, item_no: 'ITEM-02', item_desc: 'Premium Gadget', trans_qty: '1.00', trans_price: '120000.00', trans_total: '120000.00' },
+    ]
+    const items = parentId ? allRows.filter((r) => String(r.doc_id) === parentId) : allRows
+    return HttpResponse.json({ items })
+  }),
+
+  http.get('/v1/admin/lint', async () => {
+    return HttpResponse.json({
+      reports: [
+        { level: 'warning', message: 'Multi-statement TVF [Sales].[Order.Browser] (type=TF) referenced by browser(s): Browser.Sales.Order(128)' },
+        { level: 'info', message: 'All Control.Objects trees passed cycle check.' },
+      ],
+    })
+  }),
+
+  http.get('/v1/admin/metrics', async () => {
+    return HttpResponse.json({
+      windowSize: 240,
+      slowQueries: 1,
+      statusCounts: { '200': 210, '304': 25, '404': 5 },
+      cache: {
+        'meta.browser_columns': { hits: 84, misses: 3 },
+        'meta.screen_single': { hits: 150, misses: 5 },
+      },
+      routes: {
+        'GET /v1/browsers/{hdrId}/rows': { count: 42, p50Ms: 145.2, p95Ms: 410.8, dbP95Ms: 398.1 },
+        'GET /v1/menu/tree': { count: 18, p50Ms: 12.4, p95Ms: 35.1, dbP95Ms: 28.0 },
+      },
+      pools: {
+        read: 'Pool size: 5 Connections in pool: 2 Current Overflow: -3 Current Checked out connections: 0',
+        write: 'Pool size: 5 Connections in pool: 1 Current Overflow: -4 Current Checked out connections: 0',
+      },
+    })
+  }),
+
+  http.post('/v1/admin/cache/refresh', async () => {
+    return HttpResponse.json({
+      ok: true,
+      message: 'Cache cleared',
+      cachesCleared: 11,
+    })
+  }),
+
+  http.get('/health', async () => {
+    return HttpResponse.json({ status: 'ok' })
+  }),
+
+  http.get('/health/db', async () => {
+    return HttpResponse.json({ status: 'ok', database: 'connected' })
   }),
 
   http.get('/v1/menu/tree', async () => {

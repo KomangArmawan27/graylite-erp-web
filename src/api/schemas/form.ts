@@ -28,6 +28,7 @@ export const FieldSchema = z
 
 export const TabSchema = z
   .object({
+    name: z.string().optional(),
     caption: z.string().optional(),
     fields: z.array(FieldSchema),
   })

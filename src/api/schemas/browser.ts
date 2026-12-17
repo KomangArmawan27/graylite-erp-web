@@ -24,6 +24,7 @@ export const FilterSchema = z
     label: z.string(),
     type: z.string(),
     default: z.string().nullable().optional(),
+    defaultExpression: z.string().nullable().optional(),
     required: z.boolean().optional(),
     hidden: z.boolean().or(z.literal('')).nullable().optional(),
   })
@@ -63,6 +64,7 @@ export const BrowserRowsSchema = z
     pageSize: z.number(),
     hasMore: z.boolean(),
     nextCursor: z.string().nullable(),
+    total: z.number().nullable().optional(),
   })
   .passthrough()
 
