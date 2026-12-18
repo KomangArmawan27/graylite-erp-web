@@ -18,7 +18,7 @@ test.describe('Graylite ERP Core Flows (Mock API)', () => {
     await searchInput.press('Enter')
     await expect(page).toHaveURL(/\/b\/128$/)
 
-    // 3. Browser renders cards with formatted date, badge, empty-title fallback, and money
+    // 3. Browser renders table by default on desktop with formatted date, badge, empty-title fallback, and money
     await expect(page.getByText('New entry #225')).toBeVisible()
     await expect(page.getByText('29-03-2026')).toBeVisible()
     await expect(page.getByText('840,000.00')).toBeVisible()

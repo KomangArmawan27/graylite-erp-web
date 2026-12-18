@@ -88,26 +88,29 @@ describe('BrowserView', () => {
     await flushPromises()
     await nextTick()
 
-    const text = wrapper.text()
-    expect(text).toContain('New entry #225')
-    expect(text).toContain('29-03-2026')
-    expect(text).toContain('Acme Corp')
-    expect(text).toContain('New Entry')
-    expect(text).toContain('840,000.00')
-    expect(wrapper.html()).not.toContain("<div style='color:red'>")
-    // Details collapsed by default
-    expect(text).not.toContain('PO-ACME-99')
+    const card = wrapper.find('article[data-row-key="225"]')
+    expect(wrapper.find('table').exists()).toBe(true)
 
-    // Expand details without navigating
-    const showMoreBtn = wrapper.findAll('button').find((b) => b.text().includes('Show more'))
+    const cardText = card.text()
+    expect(cardText).toContain('New entry #225')
+    expect(cardText).toContain('29-03-2026')
+    expect(cardText).toContain('Acme Corp')
+    expect(cardText).toContain('New Entry')
+    expect(cardText).toContain('840,000.00')
+    expect(wrapper.html()).not.toContain("<div style='color:red'>")
+    // Card details collapsed by default
+    expect(cardText).not.toContain('PO-ACME-99')
+
+    // Expand card details without navigating
+    const showMoreBtn = card.findAll('button').find((b) => b.text().includes('Show more'))
     expect(showMoreBtn).toBeDefined()
     await showMoreBtn!.trigger('click')
     await nextTick()
-    expect(wrapper.text()).toContain('PO-ACME-99')
+    expect(card.text()).toContain('PO-ACME-99')
     expect(router.currentRoute.value.path).toBe('/b/128')
 
     // Clicking the card navigates to the detail form
-    await wrapper.find('article[data-row-key="225"]').trigger('click')
+    await card.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/f/129/225')
   })
@@ -227,5 +230,48 @@ describe('BrowserView', () => {
     expect(wrapper.text()).toContain('SO-001')
     expect(wrapper.text()).toContain('SO-002')
     expect(wrapper.text()).toContain('End of list')
+  })
+
+  it('defaults to table view and persists explicit cards/table view preference', async () => {
+    vi.spyOn(browserApi, 'getBrowserMeta').mockResolvedValue(baseMeta)
+    vi.spyOn(browserApi, 'getBrowserRows').mockResolvedValue({
+      items: [
+        {
+          doc_id: 1,
+          doc_no: 'SO-001',
+          doc_date: '2026-03-01',
+          cust_desc: 'Acme Corp',
+          doc_total: '100.00',
+          flow_state: 'New',
+          doc_extern: 'REF-1',
+        },
+      ],
+      pageSize: 50,
+      hasMore: false,
+      nextCursor: null,
+    })
+
+    const { wrapper } = await mountBrowser(128)
+    await flushPromises()
+    await nextTick()
+
+    const tableBtn = wrapper.find('button[aria-label="Table view"]')
+    const cardsBtn = wrapper.find('button[aria-label="Cards view"]')
+
+    expect(wrapper.find('table').exists()).toBe(true)
+    expect(tableBtn.attributes('aria-pressed')).toBe('true')
+    expect(cardsBtn.attributes('aria-pressed')).toBe('false')
+
+    // Switch to Cards view
+    await cardsBtn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(localStorage.getItem('browser.anon.128.viewMode')).toBe('cards')
+
+    // Switch back to Table view
+    await tableBtn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('table').exists()).toBe(true)
+    expect(localStorage.getItem('browser.anon.128.viewMode')).toBe('table')
   })
 })

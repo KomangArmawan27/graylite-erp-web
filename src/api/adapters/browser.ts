@@ -97,17 +97,33 @@ export interface AdaptedBrowserMeta {
 }
 
 function resolveFilterDefault(
-  rawDefault: string | null | undefined,
+  rawDefault: string | number | boolean | null | undefined,
   defaultExpression?: string | null
 ): string | null {
-  const candidate = rawDefault?.trim() || defaultExpression?.trim() || ''
+  if (typeof rawDefault === 'number') {
+    return Number.isFinite(rawDefault) ? String(rawDefault) : null
+  }
+  if (typeof rawDefault === 'boolean') {
+    return String(rawDefault)
+  }
+
+  const trimmedDefault = typeof rawDefault === 'string' ? rawDefault.trim() : ''
+  const trimmedExpr = defaultExpression?.trim() ?? ''
+  const candidate = trimmedDefault || trimmedExpr
   if (!candidate) return null
+
   if (/^\d{4}-\d{2}-\d{2}/.test(candidate)) {
     return candidate
   }
+
   const evaluated = evaluateExpression(candidate, {})
   if (evaluated instanceof Decimal) return evaluated.toString()
+  if (typeof evaluated === 'boolean') return String(evaluated)
   if (typeof evaluated === 'string' && evaluated.length > 0) return evaluated
+
+  if (trimmedDefault && !trimmedDefault.includes('(')) {
+    return trimmedDefault
+  }
   return null
 }
 
@@ -221,7 +237,7 @@ export function adaptBrowserMeta(meta: BrowserMeta): AdaptedBrowserMeta {
     schemaVersion: meta.schemaVersion,
     rowKey: meta.rowKey,
     dateColumn: meta.dateColumn,
-    detailHdrId: meta.detailHdrId,
+    detailHdrId: meta.detailHdrId ?? null,
     canAdd: meta.canAdd,
     canRemove: meta.canRemove,
     columns,

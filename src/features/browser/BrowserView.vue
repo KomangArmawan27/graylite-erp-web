@@ -59,7 +59,7 @@ const debouncedSearch = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const sortParam = ref('')
-const viewMode = ref<'cards' | 'table'>('cards')
+const viewMode = ref<'cards' | 'table'>('table')
 const expandedRows = ref<Record<string, boolean>>({})
 const loadMoreSentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
@@ -71,7 +71,7 @@ function storageKey(suffix: string): string {
 function loadPersistedUiPrefs() {
   if (typeof localStorage === 'undefined') return
   const savedView = localStorage.getItem(storageKey('viewMode'))
-  viewMode.value = savedView === 'table' ? 'table' : 'cards'
+  viewMode.value = savedView === 'cards' ? 'cards' : 'table'
   sortParam.value = localStorage.getItem(storageKey('sort')) ?? ''
 }
 
@@ -108,11 +108,7 @@ function initializeFiltersFromMeta() {
 
   const defaults: Record<string, string> = {}
   for (const f of m.filters) {
-    if (f.default) {
-      defaults[f.name] = f.default
-    } else {
-      defaults[f.name] = ''
-    }
+    defaults[f.name] = f.default ?? ''
   }
 
   // Merge user-saved overrides for this specific hdrId
@@ -170,7 +166,7 @@ const missingRequiredFilters = computed(() => {
   const m = meta.value
   if (!m) return true
   if (filtersInitializedForHdr.value !== m.hdrId) return true
-  return m.filters.some((f) => f.required && !appliedFilters.value[f.name]?.trim())
+  return m.filters.some((f) => f.required && !String(appliedFilters.value[f.name] ?? '').trim())
 })
 
 const dateOrderWarning = computed(() => {
@@ -208,7 +204,7 @@ const nonDefaultFilterCount = computed(() => {
   let count = 0
   for (const f of m.visibleFilters) {
     const def = f.default ?? ''
-    if ((appliedFilters.value[f.name] ?? '') !== def) count++
+    if (String(appliedFilters.value[f.name] ?? '') !== def) count++
   }
   return count
 })
@@ -235,7 +231,8 @@ const rowsQuery = useInfiniteQuery({
       pageSize: 50,
     }
     for (const [k, v] of Object.entries(appliedFilters.value)) {
-      if (v !== '') params[k] = v
+      const normalized = String(v ?? '').trim()
+      if (normalized !== '') params[k] = normalized
     }
     if (debouncedSearch.value) params.q = debouncedSearch.value
     if (sortParam.value) params.sort = sortParam.value
@@ -343,12 +340,17 @@ async function confirmDeleteRow() {
 }
 
 function applyFilters() {
-  appliedFilters.value = { ...draftFilters.value }
+  const normalized: Record<string, string> = {}
+  for (const [k, v] of Object.entries(draftFilters.value)) {
+    normalized[k] = v === null || v === undefined ? '' : String(v)
+  }
+  draftFilters.value = { ...normalized }
+  appliedFilters.value = { ...normalized }
   if (typeof localStorage !== 'undefined' && meta.value) {
     const changed: Record<string, string> = {}
     for (const f of meta.value.visibleFilters) {
       const def = f.default ?? ''
-      const cur = appliedFilters.value[f.name] ?? ''
+      const cur = String(appliedFilters.value[f.name] ?? '')
       if (cur !== def) changed[f.name] = cur
     }
     if (Object.keys(changed).length > 0) {
@@ -504,23 +506,25 @@ onUnmounted(() => {
         >
           <button
             type="button"
-            @click="saveViewMode('cards')"
-            class="p-2 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
-            :class="viewMode === 'cards' ? 'bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300' : 'text-gray-500 hover:text-gray-700'"
-            aria-label="Cards view"
-            title="Cards view"
-          >
-            <LayoutGrid class="w-4 h-4" />
-          </button>
-          <button
-            type="button"
             @click="saveViewMode('table')"
             class="p-2 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
             :class="viewMode === 'table' ? 'bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300' : 'text-gray-500 hover:text-gray-700'"
+            :aria-pressed="viewMode === 'table'"
             aria-label="Table view"
             title="Table view"
           >
             <TableIcon class="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            @click="saveViewMode('cards')"
+            class="p-2 rounded-md transition-colors min-h-[36px] min-w-[36px] flex items-center justify-center"
+            :class="viewMode === 'cards' ? 'bg-brand-50 text-brand-600 dark:bg-brand-900/40 dark:text-brand-300' : 'text-gray-500 hover:text-gray-700'"
+            :aria-pressed="viewMode === 'cards'"
+            aria-label="Cards view"
+            title="Cards view"
+          >
+            <LayoutGrid class="w-4 h-4" />
           </button>
         </div>
 

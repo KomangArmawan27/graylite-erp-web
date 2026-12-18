@@ -5,6 +5,8 @@ import { apiClient } from '../api/client'
 import { tokenStore } from '../api/tokenStore'
 import { useAuthStore } from '../stores/auth'
 import { adaptFormMeta } from '../api/adapters/form'
+import { adaptBrowserMeta } from '../api/adapters/browser'
+import { BrowserMetaSchema } from '../api/schemas/browser'
 import { getFieldOptions, normalizeOptionRows } from '../api/endpoints/options'
 import { getPickerRows } from '../api/endpoints/picker'
 import { FlowTransitionResponseSchema } from '../api/schemas/flow'
@@ -154,5 +156,47 @@ describe('Phase 1 (A1-A6) Live Backend Contract Alignment', () => {
     expect(
       new ApiError(422, 'validation_failed', 'Bad', 'req-1', [{ code: 'unknown_field', problem: '' }]).userMessage
     ).toContain('reload')
+  })
+
+  it('accepts live browser 141 numeric filter default (0) and preserves string/boolean/expression defaults', () => {
+    const parsed = BrowserMetaSchema.parse({
+      hdrId: 141,
+      code: 'Browser.Inventory.Item.Database',
+      caption: 'Inventory',
+      schemaVersion: 'a0915f97',
+      rowKey: 'item_id',
+      dateColumn: 'date',
+      detailCode: 'Form.Inventory.Item.Database',
+      detailHdrId: 142,
+      canAdd: true,
+      canRemove: true,
+      style: 'Fit',
+      columns: [
+        { name: 'item_id', caption: 'Item Id', widget: 'text', type: 'integer', hidden: true, scale: 0, width: 70 },
+        { name: 'item_no', caption: 'No', widget: 'text', type: 'text', hidden: false, scale: 0, width: 100 },
+        { name: 'item_name', caption: 'Name', widget: 'text', type: 'text', hidden: false, scale: 0, width: 200 },
+      ],
+      filters: [
+        { name: 'WareID', label: 'Warehouse', type: 'number', default: 0, required: true, hidden: false },
+        { name: 'Currency', label: 'Currency', type: 'text', default: 'IDR', required: false, hidden: false },
+        { name: 'OnlyActive', label: 'Active', type: 'boolean', default: false, required: false, hidden: false },
+        { name: 'FromDate', label: 'From', type: 'date', default: null, defaultExpression: 'FDOM(TODAY())', required: false, hidden: false },
+      ],
+      layout: {
+        title: 'item_no',
+        date: '',
+        subtitle: 'item_name',
+        badge: [],
+        metrics: [],
+        details: [],
+      },
+      commands: [],
+    })
+
+    const adapted = adaptBrowserMeta(parsed)
+    expect(adapted.filters[0]?.default).toBe('0')
+    expect(adapted.filters[1]?.default).toBe('IDR')
+    expect(adapted.filters[2]?.default).toBe('false')
+    expect(adapted.filters[3]?.default).toMatch(/^\d{4}-\d{2}-01$/)
   })
 })
