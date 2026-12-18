@@ -3,13 +3,15 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { Dialog, DialogPanel, TransitionRoot, TransitionChild } from '@headlessui/vue'
 import { useAuthStore } from '../stores/auth'
-import { Menu, LogOut, ArrowLeft, Home, X } from '@lucide/vue'
+import { useTheme } from '../composables/useTheme'
+import { Menu, LogOut, ArrowLeft, Home, X, Sun, Moon } from '@lucide/vue'
 import Toast from '../components/ui/Toast.vue'
 import Sidebar from '../components/sidebar/Sidebar.vue'
 
 const router = useRouter()
 const route = useRoute()
 const authStore = useAuthStore()
+const { isDark, toggleTheme } = useTheme()
 
 const isMobileMenuOpen = ref(false)
 const isCollapsed = ref(false)
@@ -94,6 +96,17 @@ async function handleLogout() {
       </div>
 
       <div class="flex items-center gap-1 flex-shrink-0">
+        <button
+          type="button"
+          @click="toggleTheme"
+          class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+          :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+          :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+          :aria-pressed="isDark"
+        >
+          <Sun v-if="isDark" class="w-5 h-5" />
+          <Moon v-else class="w-5 h-5" />
+        </button>
         <router-link
           to="/"
           class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"

@@ -66,7 +66,7 @@ const expandedKeys = ref<Set<string>>(new Set())
 const preSearchExpanded = ref<Set<string> | null>(null)
 const hasSavedExpanded = ref(false)
 const recentItems = ref<RecentItem[]>([])
-const recentsOpen = ref(true)
+const recentsOpen = ref(false)
 const focusedKey = ref<string | null>(null)
 
 const isSearching = computed(() => debouncedQuery.value.trim().length > 0)
@@ -243,6 +243,7 @@ watch(nodes, () => {
 })
 
 watch(() => route.path, () => {
+  recentsOpen.value = false
   expandActiveAncestors(true)
 })
 
@@ -307,6 +308,7 @@ function handleSelectScreen(node: SidebarNode) {
 
 function handleRecentClick(recent: RecentItem) {
   recordRecent(recent.hdrId, recent.label)
+  recentsOpen.value = false
   if (props.isMobileDrawer) {
     emit('close-mobile')
   }

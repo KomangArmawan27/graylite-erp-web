@@ -258,6 +258,23 @@ describe('Sidebar component', () => {
     const savedRecents = JSON.parse(localStorage.getItem('sidebar.recents.anon') ?? '[]')
     expect(savedRecents).toEqual([{ hdrId: 135, label: 'Purchase Order' }])
 
+    // Recent dropdown starts collapsed by default, opens on click, and auto-collapses after selecting a recent item
+    const recentToggle = wrapper.findAll('button').find((b) => b.text().trim() === 'Recent')
+    expect(recentToggle).toBeDefined()
+    expect(recentToggle!.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('a[href="/b/135"]').exists()).toBe(false)
+
+    await recentToggle!.trigger('click')
+    await nextTick()
+    expect(recentToggle!.attributes('aria-expanded')).toBe('true')
+    const recentLink = wrapper.find('a[href="/b/135"]')
+    expect(recentLink.exists()).toBe(true)
+
+    await recentLink.trigger('click')
+    await flushPromises()
+    await nextTick()
+    expect(recentToggle!.attributes('aria-expanded')).toBe('false')
+
     // Collapsed rail mode emits expand-sidebar when clicking a folder icon
     await wrapper.setProps({ isCollapsed: true })
     await nextTick()

@@ -2,10 +2,13 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
+import { useTheme } from '../../composables/useTheme'
+import { Sun, Moon } from '@lucide/vue'
 import Button from '../../components/ui/Button.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const { isDark, toggleTheme } = useTheme()
 
 const username = ref('')
 const password = ref('')
@@ -28,7 +31,18 @@ async function handleLogin() {
 </script>
 
 <template>
-  <div class="min-h-[100dvh] flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-950">
+  <div class="relative min-h-[100dvh] flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-950">
+    <button
+      type="button"
+      @click="toggleTheme"
+      class="fixed top-4 right-4 p-2 rounded-lg text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+      :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+      :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
+      :aria-pressed="isDark"
+    >
+      <Sun v-if="isDark" class="w-5 h-5" />
+      <Moon v-else class="w-5 h-5" />
+    </button>
     <div class="w-full max-w-md bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-200 dark:border-gray-800 p-8">
       <div class="text-center mb-8">
         <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100">Graylite ERP</h2>

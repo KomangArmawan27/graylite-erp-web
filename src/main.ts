@@ -8,8 +8,10 @@ import router from './router'
 import { queryClient } from './api/queryClient'
 import { setUnauthorizedHandler } from './api/client'
 import { useAuthStore } from './stores/auth'
+import { initTheme } from './composables/useTheme'
 
 async function bootstrap() {
+  initTheme()
   if (typeof window !== 'undefined' && import.meta.env.VITE_USE_MOCKS === 'true') {
     try {
       const { worker } = await import('./mocks/browser')
